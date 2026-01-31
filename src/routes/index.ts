@@ -1,0 +1,26 @@
+import { Router } from 'express';
+import authRoutes from './auth.routes';
+import userRoutes from './user.routes';
+import attendanceRoutes from './attendance.routes';
+import leaveRoutes from './leave.routes';
+import otRoutes from './ot.routes';
+import payrollRoutes from './payroll.routes';
+import notificationRoutes from './notification.routes';
+import masterRoutes from './master.routes';
+import newsRoutes from './news.routes';
+import positionLevelRoutes from './position-level.routes';
+
+const router = Router();
+
+router.use('/auth', authRoutes);
+router.use('/users', userRoutes);
+router.use('/attendance', attendanceRoutes);
+router.use('/leaves', leaveRoutes);
+router.use('/ot', otRoutes);
+router.use('/payroll', payrollRoutes);
+router.use('/notifications', notificationRoutes);
+router.use('/news', newsRoutes);
+router.use('/position-levels', positionLevelRoutes);
+router.use('/', masterRoutes);
+
+export default router;

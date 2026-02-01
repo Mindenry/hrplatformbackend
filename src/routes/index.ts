@@ -10,6 +10,9 @@ import notificationRoutes from './notification.routes';
 import masterRoutes from './master.routes';
 import newsRoutes from './news.routes';
 import positionLevelRoutes from './position-level.routes';
+import appointmentRoutes from './appointment.routes';
+import organizationRoutes from './organization.routes';
+import companyRoutes from './company.routes';
 
 import uploadRoutes from './upload.routes';
 
@@ -25,6 +28,9 @@ router.use('/payroll-records', payrollRecordRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/news', newsRoutes);
 router.use('/position-levels', positionLevelRoutes);
+router.use('/appointments', appointmentRoutes);
+router.use('/organization', organizationRoutes);
+router.use('/company', companyRoutes);
 router.use('/upload', uploadRoutes); // Register upload route
 router.use('/', masterRoutes);
 

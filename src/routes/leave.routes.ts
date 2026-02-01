@@ -8,6 +8,7 @@ const router = Router();
 
 // Employee Routes
 router.post('/', authenticate, leaveController.submitLeave);
+router.get('/balances', authenticate, leaveController.getMyBalances);
 router.get('/my', authenticate, leaveController.getMyLeaves);
 router.put('/:id/cancel', authenticate, leaveController.cancelLeave);
 

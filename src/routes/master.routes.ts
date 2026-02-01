@@ -58,4 +58,18 @@ router.post('/time-groups', authenticate, authorize('HR_ADMIN'), masterControlle
 router.put('/time-groups/:id', authenticate, authorize('HR_ADMIN'), masterController.updateTimeGroup);
 router.delete('/time-groups/:id', authenticate, authorize('HR_ADMIN'), masterController.deleteTimeGroup);
 
+// Overtime Rules
+router.get('/overtime-rules', authenticate, masterController.getOvertimeRules);
+router.post('/overtime-rules', authenticate, authorize('HR_ADMIN'), masterController.createOvertimeRule);
+router.put('/overtime-rules/:id', authenticate, authorize('HR_ADMIN'), masterController.updateOvertimeRule);
+router.delete('/overtime-rules/:id', authenticate, authorize('HR_ADMIN'), masterController.deleteOvertimeRule);
+
+// Retroactive Policy
+router.get('/retroactive-policy', authenticate, masterController.getRetroactivePolicy);
+router.put('/retroactive-policy/:id', authenticate, authorize('HR_ADMIN'), masterController.updateRetroactivePolicy);
+
+// Leave Quotas
+router.get('/leave-quotas', authenticate, masterController.getLeaveQuotas);
+router.put('/leave-quotas', authenticate, authorize('HR_ADMIN'), masterController.updateLeaveQuota);
+
 export default router;

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import prisma from '../utils/prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
+import logger from '../utils/logger';
 
 export const getMyPayroll = async (req: AuthRequest, res: Response) => {
     try {
@@ -9,8 +10,16 @@ export const getMyPayroll = async (req: AuthRequest, res: Response) => {
             orderBy: { generatedAt: 'desc' }
         });
         res.json(payrolls);
-    } catch (error) {
-        res.status(500).json({ message: 'Error fetching payroll', error });
+    } catch (error: any) {
+        logger.error('Get my payroll error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user.id
+        });
+        res.status(500).json({
+            message: 'Error fetching payroll',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -36,8 +45,16 @@ export const uploadPayroll = async (req: AuthRequest, res: Response) => {
         });
 
         res.json(payroll);
-    } catch (error) {
-        res.status(500).json({ message: 'Upload failed', error });
+    } catch (error: any) {
+        logger.error('Upload payroll error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Upload failed',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -48,7 +65,15 @@ export const getAllPayrolls = async (req: AuthRequest, res: Response) => {
             orderBy: { generatedAt: 'desc' }
         });
         res.json(payrolls);
-    } catch (error) {
-        res.status(500).json({ message: 'Error fetching all payrolls', error });
+    } catch (error: any) {
+        logger.error('Get all payrolls error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error fetching all payrolls',
+            code: 'SERVER_ERROR'
+        });
     }
 };

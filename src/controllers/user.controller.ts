@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import prisma from '../utils/prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
+import logger from '../utils/logger';
 
 export const getUsers = async (req: AuthRequest, res: Response) => {
     try {
@@ -26,8 +27,16 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
             }
         });
         res.json(users);
-    } catch (error) {
-        res.status(500).json({ message: 'Error', error });
+    } catch (error: any) {
+        logger.error('Get users error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error fetching users',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -106,15 +115,25 @@ export const createUser = async (req: AuthRequest, res: Response) => {
             }
         });
 
+        logger.info('User created successfully', { userId: user.id, email: user.email });
+
         res.status(201).json(user);
-    } catch (error) {
-        res.status(500).json({ message: 'Error creating user', error });
+    } catch (error: any) {
+        logger.error('Create user error:', {
+            error: error.message,
+            stack: error.stack,
+            email: req.body.email
+        });
+        res.status(500).json({
+            message: 'Error creating user',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
 export const updateUser = async (req: AuthRequest, res: Response) => {
+    const userId = parseInt(req.params.id);
     try {
-        const userId = parseInt(req.params.id);
         const {
             phone,
             firstName,
@@ -180,25 +199,68 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
             }
         });
 
+        logger.info('User updated successfully', { userId });
         res.json(user);
-    } catch (error) {
-        res.status(500).json({ message: 'Error updating user', error });
+    } catch (error: any) {
+        logger.error('Update user error:', {
+            error: error.message,
+            stack: error.stack,
+            userId
+        });
+        res.status(500).json({
+            message: 'Error updating user',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
 export const deleteUser = async (req: AuthRequest, res: Response) => {
+    const userId = parseInt(req.params.id);
     try {
-        const userId = parseInt(req.params.id);
 
         // Only HR_ADMIN can delete users
         if (req.user.role !== 'HR_ADMIN') {
             return res.status(403).json({ message: 'Forbidden' });
         }
 
-        await prisma.user.delete({ where: { id: userId } });
-        res.json({ message: 'User deleted' });
-    } catch (error) {
-        res.status(500).json({ message: 'Error deleting user', error });
+        // Get user info before deletion for logging
+        const deletedUser = await prisma.user.findUnique({ 
+            where: { id: userId },
+            select: { email: true, firstName: true, lastName: true, employeeId: true }
+        });
+
+        // Transactional delete to clean up all related data
+        await prisma.$transaction([
+            prisma.attendance.deleteMany({ where: { userId } }),
+            prisma.leaveRequest.deleteMany({ where: { userId } }),
+            prisma.oTRequest.deleteMany({ where: { userId } }),
+            prisma.payrollRecord.deleteMany({ where: { userId } }),
+            prisma.probation.deleteMany({ where: { userId } }),
+            prisma.resignation.deleteMany({ where: { userId } }),
+            prisma.notification.deleteMany({ where: { userId } }),
+            prisma.leaveQuota.deleteMany({ where: { userId } }), // Also delete leave quotas
+            // Remove from TimeGroups (handle many-to-many implicit or explicit)
+            // If explicit model: prisma.timeGroupMember.deleteMany...
+            // If implicit: Prisma handles updating the join table automatically on user delete usually? 
+            // Wait, implicit many-to-many might need explicit disconnect if we want to be safe, but usually delete handles it.
+            // However, issues arise with foreign keys to other tables.
+
+            // Finally delete the user
+            prisma.user.delete({ where: { id: userId } })
+        ]);
+
+        res.json({ message: 'User deleted successfully' });
+    } catch (error: any) {
+        logger.error('Error deleting user:', {
+            error: error.message,
+            stack: error.stack,
+            userId,
+            deletedBy: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error deleting user',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -239,7 +301,15 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
         }
 
         res.json(user);
-    } catch (error) {
-        res.status(500).json({ message: 'Error fetching user', error });
+    } catch (error: any) {
+        logger.error('Get user by ID error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.params.id
+        });
+        res.status(500).json({
+            message: 'Error fetching user',
+            code: 'SERVER_ERROR'
+        });
     }
 };

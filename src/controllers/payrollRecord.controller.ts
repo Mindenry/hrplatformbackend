@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import prisma from '../utils/prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
+import logger from '../utils/logger';
 
 // Get all payroll records
 export const getAllPayrollRecords = async (req: AuthRequest, res: Response) => {
@@ -20,8 +21,16 @@ export const getAllPayrollRecords = async (req: AuthRequest, res: Response) => {
             orderBy: { period: 'desc' }
         });
         res.json(records);
-    } catch (error) {
-        res.status(500).json({ message: 'Error fetching payroll records', error });
+    } catch (error: any) {
+        logger.error('Get all payroll records error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error fetching payroll records',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -56,15 +65,23 @@ export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
         });
 
         res.status(201).json(record);
-    } catch (error) {
-        res.status(500).json({ message: 'Error creating payroll record', error });
+    } catch (error: any) {
+        logger.error('Create payroll record error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error creating payroll record',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
 // Update a payroll record
 export const updatePayrollRecord = async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id);
     try {
-        const id = parseInt(req.params.id);
         const {
             baseSalary,
             allowances,
@@ -102,18 +119,36 @@ export const updatePayrollRecord = async (req: AuthRequest, res: Response) => {
         });
 
         res.json(updated);
-    } catch (error) {
-        res.status(500).json({ message: 'Error updating payroll record', error });
+    } catch (error: any) {
+        logger.error('Update payroll record error:', {
+            error: error.message,
+            stack: error.stack,
+            recordId: id,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error updating payroll record',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
 // Delete a payroll record
 export const deletePayrollRecord = async (req: AuthRequest, res: Response) => {
+    const id = parseInt(req.params.id);
     try {
-        const id = parseInt(req.params.id);
         await prisma.payrollRecord.delete({ where: { id } });
         res.json({ message: 'Record deleted' });
-    } catch (error) {
-        res.status(500).json({ message: 'Error deleting payroll record', error });
+    } catch (error: any) {
+        logger.error('Delete payroll record error:', {
+            error: error.message,
+            stack: error.stack,
+            recordId: id,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error deleting payroll record',
+            code: 'SERVER_ERROR'
+        });
     }
 };

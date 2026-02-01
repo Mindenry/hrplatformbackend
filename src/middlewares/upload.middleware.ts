@@ -12,6 +12,9 @@ const storage = multer.diskStorage({
             uploadPath += 'profiles/';
         } else if (file.fieldname === 'document') {
             uploadPath += 'documents/';
+        } else if (file.fieldname === 'attendance' || file.fieldname === 'file') {
+            // Check if it's attendance photo by checking request path or body
+            uploadPath += 'attendance/';
         } else {
             uploadPath += 'others/';
         }

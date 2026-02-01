@@ -2,13 +2,34 @@ import { Response } from 'express';
 import prisma from '../utils/prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { startOfDay, endOfDay } from 'date-fns';
+import { checkLocationWithinRadius } from '../utils/distance';
+import logger from '../utils/logger';
+import { validateCoordinates, validateRequired } from '../utils/validation';
 
 export const clockIn = async (req: AuthRequest, res: Response) => {
     const userId = req.user.id;
-    const { lat, lng, address } = req.body;
+    const { lat, lng, address, photoUrl } = req.body;
     const now = new Date();
 
     try {
+        // Validate location data
+        const validationErrors = validateRequired({ lat, lng }, ['lat', 'lng']);
+        if (validationErrors.length > 0) {
+            return res.status(400).json({
+                message: 'Location is required',
+                code: 'LOCATION_REQUIRED',
+                errors: validationErrors
+            });
+        }
+
+        const coordValidation = validateCoordinates(lat, lng);
+        if (!coordValidation.valid) {
+            return res.status(400).json({
+                message: coordValidation.message || 'Invalid coordinates',
+                code: 'INVALID_COORDINATES'
+            });
+        }
+
         // Check if already clocked in today
         const today = startOfDay(now);
         const existing = await prisma.attendance.findFirst({
@@ -19,7 +40,40 @@ export const clockIn = async (req: AuthRequest, res: Response) => {
         });
 
         if (existing) {
-            return res.status(400).json({ message: 'Already clocked in today' });
+            return res.status(400).json({
+                message: 'Already clocked in today',
+                code: 'ALREADY_CLOCKED_IN'
+            });
+        }
+
+        // Get company location (active one)
+        const companyLocation = await prisma.companyLocation.findFirst({
+            where: { isActive: true }
+        });
+
+        if (!companyLocation) {
+            return res.status(500).json({
+                message: 'Company location not configured',
+                code: 'COMPANY_LOCATION_NOT_SET'
+            });
+        }
+
+        // Check if user is within allowed radius (1km = 1000m)
+        const locationCheck = checkLocationWithinRadius(
+            lat,
+            lng,
+            companyLocation.lat,
+            companyLocation.lng,
+            companyLocation.radius
+        );
+
+        if (!locationCheck.isWithinRadius) {
+            return res.status(400).json({
+                message: `You are ${locationCheck.distance}m away from the office. Please be within ${companyLocation.radius}m to clock in.`,
+                code: 'LOCATION_OUT_OF_RANGE',
+                distance: locationCheck.distance,
+                maxRadius: companyLocation.radius
+            });
         }
 
         // Determine status (e.g., late if after 9:00 AM)
@@ -33,28 +87,102 @@ export const clockIn = async (req: AuthRequest, res: Response) => {
                 status: isLate ? 'LATE' : 'PRESENT',
                 lat,
                 lng,
-                address
+                address,
+                clockInPhoto: photoUrl || null
             }
         });
 
-        res.json(attendance);
-    } catch (error) {
-        res.status(500).json({ message: 'Clock in failed', error });
+
+        res.json({
+            ...attendance,
+            distance: locationCheck.distance
+        });
+    } catch (error: any) {
+        logger.error('Clock in error:', {
+            error: error.message,
+            stack: error.stack,
+            userId,
+            lat,
+            lng
+        });
+        res.status(500).json({
+            message: 'Clock in failed',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
 export const clockOut = async (req: AuthRequest, res: Response) => {
     const userId = req.user.id;
+    const { lat, lng, address, photoUrl } = req.body;
     const now = new Date();
     const today = startOfDay(now);
 
     try {
+        // Validate location data
+        const validationErrors = validateRequired({ lat, lng }, ['lat', 'lng']);
+        if (validationErrors.length > 0) {
+            return res.status(400).json({
+                message: 'Location is required',
+                code: 'LOCATION_REQUIRED',
+                errors: validationErrors
+            });
+        }
+
+        const coordValidation = validateCoordinates(lat, lng);
+        if (!coordValidation.valid) {
+            return res.status(400).json({
+                message: coordValidation.message || 'Invalid coordinates',
+                code: 'INVALID_COORDINATES'
+            });
+        }
+
         const attendance = await prisma.attendance.findFirst({
             where: { userId, date: today }
         });
 
         if (!attendance) {
-            return res.status(404).json({ message: 'No clock-in record found for today' });
+            return res.status(404).json({
+                message: 'No clock-in record found for today',
+                code: 'NO_CLOCK_IN_RECORD'
+            });
+        }
+
+        if (attendance.clockOut) {
+            return res.status(400).json({
+                message: 'Already clocked out today',
+                code: 'ALREADY_CLOCKED_OUT'
+            });
+        }
+
+        // Get company location (active one)
+        const companyLocation = await prisma.companyLocation.findFirst({
+            where: { isActive: true }
+        });
+
+        if (!companyLocation) {
+            return res.status(500).json({
+                message: 'Company location not configured',
+                code: 'COMPANY_LOCATION_NOT_SET'
+            });
+        }
+
+        // Check if user is within allowed radius (1km = 1000m)
+        const locationCheck = checkLocationWithinRadius(
+            lat,
+            lng,
+            companyLocation.lat,
+            companyLocation.lng,
+            companyLocation.radius
+        );
+
+        if (!locationCheck.isWithinRadius) {
+            return res.status(400).json({
+                message: `You are ${locationCheck.distance}m away from the office. Please be within ${companyLocation.radius}m to clock out.`,
+                code: 'LOCATION_OUT_OF_RANGE',
+                distance: locationCheck.distance,
+                maxRadius: companyLocation.radius
+            });
         }
 
         // Calculate work hours
@@ -65,13 +193,44 @@ export const clockOut = async (req: AuthRequest, res: Response) => {
             where: { id: attendance.id },
             data: {
                 clockOut: now,
-                workHours: parseFloat(hours.toFixed(2))
+                workHours: parseFloat(hours.toFixed(2)),
+                // Update location for clock out
+                lat: lat,
+                lng: lng,
+                address: address || attendance.address,
+                clockOutPhoto: photoUrl || null
             }
         });
 
-        res.json(updated);
-    } catch (error) {
-        res.status(500).json({ message: 'Clock out failed', error });
+        // Log activity
+        await createActivityLog(req, 'UPDATE', 'Attendance', {
+            entityId: updated.id,
+            description: `ออกงานเวลา ${now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}`,
+            menu: 'การลงเวลา',
+            operationType: 'ออกงาน',
+            details: { 
+                date: updated.date.toISOString().split('T')[0],
+                workHours: updated.workHours,
+                distance: locationCheck.distance 
+            }
+        });
+
+        res.json({
+            ...updated,
+            distance: locationCheck.distance
+        });
+    } catch (error: any) {
+        logger.error('Clock out error:', {
+            error: error.message,
+            stack: error.stack,
+            userId,
+            lat,
+            lng
+        });
+        res.status(500).json({
+            message: 'Clock out failed',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -85,8 +244,16 @@ export const getHistory = async (req: AuthRequest, res: Response) => {
             take: 30
         });
         res.json(history);
-    } catch (error) {
-        res.status(500).json({ message: 'Failed to fetch history', error });
+    } catch (error: any) {
+        logger.error('Get attendance history error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Failed to fetch history',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -99,20 +266,87 @@ export const getTodayStatus = async (req: AuthRequest, res: Response) => {
             where: { userId, date: today }
         });
         res.json(record);
-    } catch (error) {
-        res.status(500).json({ message: 'Failed to fetch status', error });
+    } catch (error: any) {
+        logger.error('Get today status error:', {
+            error: error.message,
+            stack: error.stack,
+            userId
+        });
+        res.status(500).json({
+            message: 'Failed to fetch status',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
 export const getAllAttendance = async (req: AuthRequest, res: Response) => {
     try {
+        const { date, startDate, endDate, userId } = req.query;
+
+        const where: any = {};
+
+        // Filter by specific date
+        if (date) {
+            const targetDate = startOfDay(new Date(date as string));
+            where.date = targetDate;
+        }
+
+        // Filter by date range
+        if (startDate && endDate) {
+            where.date = {
+                gte: startOfDay(new Date(startDate as string)),
+                lte: endOfDay(new Date(endDate as string))
+            };
+        }
+
+        // Filter by user
+        if (userId) {
+            where.userId = parseInt(userId as string);
+        }
+
         const attendance = await prisma.attendance.findMany({
-            include: { user: { select: { firstName: true, lastName: true, employeeId: true } } },
+            where,
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        firstNameTh: true,
+                        lastNameTh: true,
+                        employeeId: true,
+                        department: true,
+                        position: true,
+                        departmentRef: {
+                            select: {
+                                name: true,
+                                nameTh: true
+                            }
+                        }
+                    }
+                }
+            },
             orderBy: { date: 'desc' },
-            take: 100 // Limit for performance
+            take: 1000 // Increased limit for better data coverage
         });
+
+        logger.info('Successfully fetched all attendance', {
+            count: attendance.length,
+            filters: { date, startDate, endDate, userId },
+            requestedBy: req.user?.id
+        });
+
         res.json(attendance);
-    } catch (error) {
-        res.status(500).json({ message: 'Failed to fetch all attendance', error });
+    } catch (error: any) {
+        logger.error('Get all attendance error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Failed to fetch all attendance',
+            code: 'SERVER_ERROR',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
     }
 };

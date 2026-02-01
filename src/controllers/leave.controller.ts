@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import prisma from '../utils/prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
+import logger from '../utils/logger';
 
 // Employee: Submit Leave
 export const submitLeave = async (req: AuthRequest, res: Response) => {
@@ -24,10 +25,111 @@ export const submitLeave = async (req: AuthRequest, res: Response) => {
         // Create Notification for Manager/HR
         // (Here we might find the manager and notify them, simpler for now)
 
+        logger.info('Leave request submitted', {
+            leaveId: leave.id,
+            userId,
+            type: leave.type
+        });
         res.json(leave);
-    } catch (error) {
-        res.status(500).json({ message: 'Failed to submit leave', error });
+    } catch (error: any) {
+        logger.error('Submit leave error:', {
+            error: error.message,
+            stack: error.stack,
+            userId
+        });
+        res.status(500).json({
+            message: 'Failed to submit leave',
+            code: 'SERVER_ERROR'
+        });
     }
+};
+
+// Employee: Get My Leave Balances
+export const getMyBalances = async (req: AuthRequest, res: Response) => {
+    try {
+        const userId = req.user.id;
+        const currentYear = new Date().getFullYear();
+
+        // Get all leave types
+        const leaveTypes = await prisma.leaveType.findMany({
+            orderBy: { id: 'asc' }
+        });
+
+        // Get user's leave quotas for current year
+        const quotas = await prisma.leaveQuota.findMany({
+            where: {
+                userId,
+                year: currentYear
+            },
+            include: {
+                leaveType: true
+            }
+        });
+
+        // Get approved leaves for current year to calculate used days
+        const approvedLeaves = await prisma.leaveRequest.findMany({
+            where: {
+                userId,
+                status: 'APPROVED',
+                startDate: {
+                    gte: new Date(`${currentYear}-01-01`),
+                    lt: new Date(`${currentYear + 1}-01-01`)
+                }
+            }
+        });
+
+        // Calculate balances for each leave type
+        const balances = leaveTypes.map(leaveType => {
+            // Find quota for this leave type
+            const quota = quotas.find(q => q.leaveTypeId === leaveType.id);
+            
+            // Calculate used days from approved leaves of this type
+            const used = approvedLeaves
+                .filter(leave => leave.type === leaveType.name || leave.typeTh === leaveType.nameTh)
+                .reduce((sum, leave) => sum + (leave.days || 0), 0);
+
+            // If no quota record exists for user, show 0 (user hasn't been assigned quota yet)
+            // Only show quota if user has a LeaveQuota record assigned
+            let quotaValue = 0;
+            if (quota) {
+                quotaValue = quota.quota || 0;
+            }
+            // If no quota record, quotaValue stays 0
+
+            const remaining = Math.max(0, quotaValue - used);
+
+            return {
+                id: leaveType.id.toString(),
+                name: leaveType.name,
+                nameTh: leaveType.nameTh,
+                quota: quotaValue,
+                used: used,
+                remaining: remaining,
+                color: getLeaveTypeColor(leaveType.name),
+            };
+        });
+
+        res.json(balances);
+    } catch (error: any) {
+        logger.error('Get balances error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user.id
+        });
+        res.status(500).json({
+            message: 'Error fetching leave balances',
+            code: 'SERVER_ERROR'
+        });
+    }
+};
+
+// Helper function to get color for leave type
+const getLeaveTypeColor = (typeName: string): string => {
+    const name = typeName.toLowerCase();
+    if (name.includes('sick')) return '#FFB74D'; // Orange
+    if (name.includes('business') || name.includes('personal')) return '#4FC3F7'; // Light Blue
+    if (name.includes('annual') || name.includes('vacation') || name.includes('holiday')) return '#81C784'; // Light Green
+    return '#9E9E9E'; // Gray default
 };
 
 // Employee: Get My History
@@ -38,8 +140,16 @@ export const getMyLeaves = async (req: AuthRequest, res: Response) => {
             orderBy: { createdAt: 'desc' }
         });
         res.json(leaves);
-    } catch (error) {
-        res.status(500).json({ message: 'Error fetching leaves', error });
+    } catch (error: any) {
+        logger.error('Get my leaves error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user.id
+        });
+        res.status(500).json({
+            message: 'Error fetching leaves',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -59,9 +169,19 @@ export const cancelLeave = async (req: AuthRequest, res: Response) => {
             where: { id: Number(id) },
             data: { status: 'CANCELLED' }
         });
+        logger.info('Leave cancelled', { leaveId: Number(id), userId: req.user.id });
         res.json(updated);
-    } catch (error) {
-        res.status(500).json({ message: 'Error cancelling leave', error });
+    } catch (error: any) {
+        logger.error('Cancel leave error:', {
+            error: error.message,
+            stack: error.stack,
+            leaveId: id,
+            userId: req.user.id
+        });
+        res.status(500).json({
+            message: 'Error cancelling leave',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -74,8 +194,16 @@ export const getAllLeaves = async (req: AuthRequest, res: Response) => {
             orderBy: { createdAt: 'desc' }
         });
         res.json(leaves);
-    } catch (error) {
-        res.status(500).json({ message: 'Error', error });
+    } catch (error: any) {
+        logger.error('Get all leaves error:', {
+            error: error.message,
+            stack: error.stack,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error fetching leaves',
+            code: 'SERVER_ERROR'
+        });
     }
 };
 
@@ -105,7 +233,16 @@ export const updateStatus = async (req: AuthRequest, res: Response) => {
         });
 
         res.json(updated);
-    } catch (error) {
-        res.status(500).json({ message: 'Error updating status', error });
+    } catch (error: any) {
+        logger.error('Update leave status error:', {
+            error: error.message,
+            stack: error.stack,
+            leaveId: id,
+            userId: req.user?.id
+        });
+        res.status(500).json({
+            message: 'Error updating status',
+            code: 'SERVER_ERROR'
+        });
     }
 };

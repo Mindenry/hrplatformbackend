@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 const prisma = new PrismaClient();
 
@@ -21,6 +22,15 @@ async function main() {
         await prisma.news.deleteMany();
         await prisma.timeGroup.deleteMany(); // Delete Child first
         await prisma.shift.deleteMany();
+        await prisma.invitation.deleteMany();
+        await prisma.company.deleteMany();
+        await prisma.appointmentParticipant.deleteMany();
+        await prisma.appointment.deleteMany();
+        await prisma.companyLocation.deleteMany();
+
+        await prisma.leaveQuota.deleteMany();
+        await prisma.positionLevel.deleteMany();
+        await prisma.retroactivePolicy.deleteMany();
 
         await prisma.user.deleteMany();
         await prisma.position.deleteMany();
@@ -29,6 +39,29 @@ async function main() {
     } catch (e) {
         console.warn("Some tables might not exist yet, continuing...", e);
     }
+
+    // 1.1 Create Position Levels
+    console.log('Creating Position Levels...');
+    await prisma.positionLevel.createMany({
+        data: [
+            { level: 1, name: "Staff", nameTh: "พนักงานทั่วไป" },
+            { level: 2, name: "Senior Staff", nameTh: "พนักงานอาวุโส" },
+            { level: 3, name: "Supervisor", nameTh: "หัวหน้างาน" },
+            { level: 4, name: "Manager", nameTh: "ผู้จัดการ" },
+            { level: 5, name: "Director", nameTh: "ผู้อำนวยการ" }
+        ]
+    });
+
+    // 1.2 Create Retroactive Policy
+    console.log('Creating Retroactive Policy...');
+    await prisma.retroactivePolicy.create({
+        data: {
+            isFrequencyLimitEnabled: true,
+            frequencyLimit: 3,
+            isDaysLimitEnabled: true,
+            daysLimit: 3
+        }
+    });
 
     // 2. Create Departments
     console.log('Creating Departments & Positions...');
@@ -117,7 +150,7 @@ async function main() {
         { empId: 'EMP-015', first: 'Vikrom', last: 'Wongpetch', firstTh: 'วิกรม', lastTh: 'วงศ์เพชร', email: 'vikrom@takohr.com', role: 'MANAGER', dept: 'Marketing', pos: 'Marketing Manager', phone: '089-555-6677', salary: 90000 }
     ];
 
-    const mockUsers = [];
+    const mockUsers: any[] = [];
 
     for (const emp of employees) {
         const deptId = deptMap.get(emp.dept);
@@ -177,11 +210,83 @@ async function main() {
         ]
     });
 
-    // 7. Generate Attendance & Payroll
-    console.log('Generating Attendance & Payroll...');
+    // 7. Create Leave Requests & Quotas (Before Attendance for consistency)
+    console.log('Creating Leave Requests & Quotas...');
+    const leaveTypes = await prisma.leaveType.findMany();
+    const annualLeave = leaveTypes.find(lt => lt.name === 'Annual Leave');
+    const sickLeave = leaveTypes.find(lt => lt.name === 'Sick Leave');
+
+    // Track leaves for attendance generation
+    const userLeaves: { userId: number, date: string, type: string }[] = [];
+
     const today = new Date();
+
+    if (mockUsers.length > 0 && annualLeave && sickLeave) {
+        // ... (Leave creation logic populated below)
+
+        // Helper to add leave and track it
+        const addLeave = async (userId: number, typeId: number, typeName: string, typeNameTh: string | null, startDaysFromNow: number, endDaysFromNow: number, status: 'PENDING' | 'APPROVED' | 'REJECTED') => {
+            const start = new Date(today); start.setDate(start.getDate() + startDaysFromNow);
+            const end = new Date(today); end.setDate(end.getDate() + endDaysFromNow);
+
+            await prisma.leaveRequest.create({
+                data: {
+                    userId, type: typeName, typeTh: typeNameTh, startDate: start, endDate: end, days: (endDaysFromNow - startDaysFromNow) + 1,
+                    reason: 'Seed Data Leave', status, approverId: status !== 'PENDING' ? mockUsers[0].id : undefined
+                }
+            });
+
+            if (status === 'APPROVED') {
+                for (let d = startDaysFromNow; d <= endDaysFromNow; d++) {
+                    const lDate = new Date(today); lDate.setDate(lDate.getDate() + d);
+                    userLeaves.push({ userId, date: lDate.toISOString().split('T')[0], type: 'LEAVE' });
+                }
+            }
+        };
+
+        // Past Approved Sick Leave (Malee)
+        await addLeave(mockUsers[2].id, sickLeave.id, sickLeave.name, sickLeave.nameTh, -5, -4, 'APPROVED');
+
+        // Future Pending Annual Leave (Admin)
+        await addLeave(mockUsers[0].id, annualLeave.id, annualLeave.name, annualLeave.nameTh, 5, 7, 'PENDING');
+    }
+
+    // Create Quotas
+    console.log('Creating Leave Quotas...');
+    const currentYear = today.getFullYear();
     for (const user of mockUsers) {
-        // Payroll (Last Month)
+        for (const lt of leaveTypes) {
+            await prisma.leaveQuota.create({
+                data: {
+                    userId: user.id,
+                    leaveTypeId: lt.id,
+                    year: currentYear,
+                    quota: lt.quota,
+                    used: 0, // In a real app we'd calculate this, but 0 is safe for now or we update based on above leaves
+                    remaining: lt.quota
+                }
+            });
+        }
+    }
+
+    // 8. Generate Attendance & Payroll
+    console.log('Generating Attendance & Payroll...');
+    // const today = new Date(); // Already defined
+    for (const user of mockUsers) {
+        // Payroll (Documents)
+        await prisma.payroll.create({
+            data: {
+                userId: user.id,
+                period: "JAN-24",
+                month: 1,
+                year: 2024,
+                fileName: `payslip_jan2024_${user.employeeId}.pdf`,
+                fileUrl: "https://example.com/payslip.pdf",
+                documentType: "PAYSLIP"
+            }
+        });
+
+        // Payroll Record
         await prisma.payrollRecord.create({
             data: {
                 userId: user.id,
@@ -197,6 +302,21 @@ async function main() {
             const date = new Date(today);
             date.setDate(date.getDate() - d);
             if (date.getDay() === 0 || date.getDay() === 6) continue;
+
+            const dateStr = date.toISOString().split('T')[0];
+            const isLeave = userLeaves.find(l => l.userId === user.id && l.date === dateStr);
+
+            if (isLeave) {
+                await prisma.attendance.create({
+                    data: {
+                        userId: user.id,
+                        date: new Date(date.setHours(0, 0, 0, 0)), // Ensure time is 00:00:00
+                        status: 'LEAVE',
+                        workHours: 0
+                    }
+                });
+                continue;
+            }
 
             const isAbsent = Math.random() < 0.05;
             if (isAbsent) continue;
@@ -274,7 +394,7 @@ async function main() {
         }
     });
 
-    // Assign everyone to Time Group A
+    // 9. Shifts & TimeGroups (Existing code...)
     const userIds = mockUsers.map(u => u.id);
     if (userIds.length > 0) {
         await prisma.user.updateMany({
@@ -283,7 +403,244 @@ async function main() {
         });
     }
 
-    console.log('Seeding complete');
+    // 10. Overtime Rules
+    console.log('Creating Overtime Rules...');
+    await prisma.overtimeRule.createMany({
+        data: [
+            { title: "Normal Overtime", type: "Normal", description: "1.5x Hourly Rate for weekdays" },
+            { title: "Weekend Overtime", type: "Weekend", description: "2.0x Hourly Rate for weekends" },
+            { title: "Holiday Overtime", type: "Holiday", description: "3.0x Hourly Rate for public holidays" }
+        ]
+    });
+
+    // 11. Create Sample Invitations
+    console.log('Creating Sample Invitations...');
+
+    // Find admin user from database (not from mockUsers array)
+    const adminUser = await prisma.user.findFirst({
+        where: { role: 'HR_ADMIN' }
+    });
+
+    if (!adminUser) {
+        console.warn('No HR_ADMIN user found, skipping invitation creation');
+    } else {
+        console.log(`Found admin user: ${adminUser.email} (ID: ${adminUser.id})`);
+
+        const futureDate = new Date();
+        futureDate.setDate(futureDate.getDate() + 30); // Expires in 30 days
+
+        // Sample invitations for new employees
+        const sampleInvitations = [
+            { email: 'newemployee1@takohr.com' },
+            { email: 'newemployee2@takohr.com' },
+            { email: 'newemployee3@takohr.com' },
+            { email: 'admin@dev.com' }, // Add the email from the image
+        ];
+
+        let createdCount = 0;
+        for (const invite of sampleInvitations) {
+            try {
+                // Check if invitation already exists
+                const existingInvitation = await prisma.invitation.findFirst({
+                    where: {
+                        email: invite.email,
+                        status: 'PENDING'
+                    }
+                });
+
+                if (existingInvitation) {
+                    console.log(`Invitation for ${invite.email} already exists, skipping`);
+                    continue;
+                }
+
+                // Check if user already exists
+                const existingUser = await prisma.user.findUnique({
+                    where: { email: invite.email }
+                });
+
+                if (existingUser) {
+                    console.log(`User ${invite.email} already exists, skipping invitation`);
+                    continue;
+                }
+
+                const token = crypto.randomBytes(32).toString('hex');
+                await prisma.invitation.create({
+                    data: {
+                        email: invite.email,
+                        token,
+                        invitedBy: adminUser.id,
+                        status: 'PENDING',
+                        expiresAt: futureDate
+                    }
+                });
+                console.log(`✓ Created invitation for ${invite.email}`);
+                createdCount++;
+            } catch (error) {
+                console.error(`Error creating invitation for ${invite.email}:`, error);
+            }
+        }
+        console.log(`Created ${createdCount} invitations`);
+    }
+
+    // 7. Create Company Location (Default: Bangkok, Thailand)
+    console.log('Creating Company Location...');
+    await prisma.companyLocation.create({
+        data: {
+            name: 'Main Office',
+            nameTh: 'สำนักงานใหญ่',
+            address: 'Bangkok, Thailand',
+            lat: 13.7563, // Bangkok coordinates (can be changed to actual office location)
+            lng: 100.5018,
+            radius: 1000, // 1km radius
+            isActive: true
+        }
+    });
+    console.log('✓ Created company location');
+
+    // 12. Create Company Info
+    console.log('Creating Company Info...');
+    await prisma.company.create({
+        data: {
+            companyName: 'TakoHR Co., Ltd.',
+            currency: 'THB',
+            workStartTime: '09:00',
+            workEndTime: '18:00',
+            timezone: 'Asia/Bangkok',
+            faceVerificationEnabled: true,
+            businessType: 'Technology',
+            businessSize: 'Medium',
+            taxPayerName: 'TakoHR Co., Ltd.',
+            taxIdNumber: '0123456789012'
+        }
+    });
+    console.log('✓ Created company info');
+
+    // 13. Duplicate removed
+
+
+    if (mockUsers.length > 0 && annualLeave && sickLeave) {
+        // Pending Request
+        await prisma.leaveRequest.create({
+            data: {
+                userId: mockUsers[0].id, // Admin
+                type: annualLeave.name,
+                typeTh: annualLeave.nameTh,
+                startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 5),
+                endDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7),
+                days: 3,
+                reason: 'Family Vacation',
+                status: 'PENDING'
+            }
+        });
+
+        // Approved Request
+        await prisma.leaveRequest.create({
+            data: {
+                userId: mockUsers[2].id, // Malee
+                type: sickLeave.name,
+                typeTh: sickLeave.nameTh,
+                startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 5),
+                endDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 4),
+                days: 2,
+                reason: 'Fever',
+                status: 'APPROVED',
+                approverId: mockUsers[0].id
+            }
+        });
+
+        // Rejected Request
+        await prisma.leaveRequest.create({
+            data: {
+                userId: mockUsers[4].id, // Ratana
+                type: annualLeave.name,
+                typeTh: annualLeave.nameTh,
+                startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 10),
+                endDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 10),
+                days: 1,
+                reason: 'Personal errands',
+                status: 'REJECTED',
+                approverId: mockUsers[2].id
+            }
+        });
+    }
+
+    // 14. Create OT Requests
+    console.log('Creating OT Requests...');
+    if (mockUsers.length > 0) {
+        await prisma.oTRequest.create({
+            data: {
+                userId: mockUsers[3].id, // Prasit
+                date: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2),
+                startTime: "18:00",
+                endTime: "20:00",
+                hours: 2,
+                type: "Normal",
+                reason: "Urgent project deadline",
+                status: 'APPROVED',
+                approverId: mockUsers[2].id
+            }
+        });
+
+        await prisma.oTRequest.create({
+            data: {
+                userId: mockUsers[4].id, // Ratana
+                date: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1),
+                startTime: "18:00",
+                endTime: "21:00",
+                hours: 3,
+                type: "Normal",
+                reason: "Server maintenance",
+                status: 'PENDING'
+            }
+        });
+    }
+
+    // 15. Create Appointments
+    console.log('Creating Appointments...');
+    if (mockUsers.length >= 2) {
+        const appointment = await prisma.appointment.create({
+            data: {
+                title: "Weekly Team Sync",
+                titleTh: "ประชุมทีมประจำสัปดาห์",
+                description: "Discuss project progress and blockers",
+                location: "Meeting Room A",
+                startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 10, 0, 0),
+                endDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 11, 0, 0),
+                createdBy: mockUsers[0].id
+            }
+        });
+
+        await prisma.appointmentParticipant.createMany({
+            data: [
+                { appointmentId: appointment.id, userId: mockUsers[0].id, status: 'ACCEPTED' },
+                { appointmentId: appointment.id, userId: mockUsers[2].id, status: 'ACCEPTED' },
+                { appointmentId: appointment.id, userId: mockUsers[3].id, status: 'PENDING' }
+            ]
+        });
+    }
+
+    // 16. Create Notifications
+    console.log('Creating Notifications...');
+    if (mockUsers.length > 0) {
+        await prisma.notification.createMany({
+            data: [
+                {
+                    userId: mockUsers[0].id,
+                    type: "leave",
+                    title: "New Leave Request",
+                    message: "Ratana requested Annual Leave",
+                    read: false
+                },
+                {
+                    userId: mockUsers[3].id,
+                    type: "announcement",
+                    title: "Happy New Year!",
+                    message: "Company party on Friday",
+                    read: true
+                }
+            ]
+        });
+    }
 }
 
 main()

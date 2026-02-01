@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import logger from '../utils/logger';
 
 export const uploadFile = (req: Request, res: Response) => {
     try {
@@ -12,6 +13,8 @@ export const uploadFile = (req: Request, res: Response) => {
             folder = 'profiles';
         } else if (req.file.fieldname === 'document') {
             folder = 'documents';
+        } else if (req.file.fieldname === 'attendance') {
+            folder = 'attendance';
         }
         
         // Construct the accessible URL
@@ -24,7 +27,15 @@ export const uploadFile = (req: Request, res: Response) => {
             filename: req.file.filename,
             originalName: req.file.originalname
         });
-    } catch (error) {
-        res.status(500).json({ message: 'Error uploading file', error });
+    } catch (error: any) {
+        logger.error('Upload file error:', {
+            error: error.message,
+            stack: error.stack,
+            fieldname: req.file?.fieldname
+        });
+        res.status(500).json({
+            message: 'Error uploading file',
+            code: 'SERVER_ERROR'
+        });
     }
 };

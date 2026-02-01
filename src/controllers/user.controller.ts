@@ -21,6 +21,7 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
                 role: true,
                 startDate: true,
                 profileImage: true,
+                baseSalary: true,
                 createdAt: true,
             }
         });
@@ -81,7 +82,8 @@ export const createUser = async (req: AuthRequest, res: Response) => {
                 department,
                 position,
                 startDate: startDate ? new Date(startDate) : new Date(),
-                phone
+                phone,
+                baseSalary: 0
             },
             select: {
                 id: true,
@@ -99,6 +101,7 @@ export const createUser = async (req: AuthRequest, res: Response) => {
                 startDate: true,
                 phone: true,
                 profileImage: true,
+                baseSalary: true,
                 createdAt: true
             }
         });
@@ -124,7 +127,8 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
             position,
             role,
             startDate,
-            profileImage
+            profileImage,
+            baseSalary
         } = req.body;
 
         // Check if user is updating themselves or is HR_ADMIN
@@ -149,6 +153,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
         if (req.user.role === 'HR_ADMIN') {
             if (role) updateData.role = role;
             if (startDate) updateData.startDate = new Date(startDate);
+            if (baseSalary !== undefined) updateData.baseSalary = Number(baseSalary);
         }
 
         const user = await prisma.user.update({
@@ -170,6 +175,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
                 startDate: true,
                 phone: true,
                 profileImage: true,
+                baseSalary: true,
                 createdAt: true
             }
         });
@@ -223,6 +229,7 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
                 startDate: true,
                 phone: true,
                 profileImage: true,
+                baseSalary: true,
                 createdAt: true
             }
         });

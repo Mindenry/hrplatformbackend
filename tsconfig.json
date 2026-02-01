@@ -10,10 +10,10 @@
         "forceConsistentCasingInFileNames": true
     },
     "include": [
-        "src/**/*",
-        "prisma/**/*"
+        "src/**/*"
     ],
     "exclude": [
-        "node_modules"
+        "node_modules",
+        "prisma"
     ]
 }

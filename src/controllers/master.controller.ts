@@ -6,7 +6,11 @@ import { AuthRequest } from '../middlewares/auth.middleware';
 export const getDepartments = async (req: Request, res: Response) => {
     try {
         const data = await prisma.department.findMany({
-            include: { positions: true }
+            include: { 
+                positions: true,
+                manager: { select: { id: true, firstName: true, lastName: true, employeeId: true, profileImage: true } },
+                _count: { select: { users: true } }
+            }
         });
         res.json(data);
     } catch (error) {

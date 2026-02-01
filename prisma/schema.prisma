@@ -57,11 +57,13 @@ model User {
   
   // New Relation IDs (Optional for now)
   departmentId  Int?
+  departmentRef Department? @relation(fields: [departmentId], references: [id])
   positionId    Int?
   
   startDate     DateTime  @default(now())
   profileImage  String?
   phone         String?
+  baseSalary    Float     @default(0)
   
   // Relations
   attendance    Attendance[]
@@ -77,6 +79,7 @@ model User {
   managerId     Int?
   manager       User?     @relation("ManagerToEmployee", fields: [managerId], references: [id])
   subordinates  User[]    @relation("ManagerToEmployee")
+  managedDepartments Department[] @relation("DepartmentManager")
 
   // Time Group
   timeGroupId   Int?
@@ -91,6 +94,8 @@ model Department {
   name          String
   nameTh        String?
   managerId     Int?
+  manager       User?     @relation("DepartmentManager", fields: [managerId], references: [id])
+  users         User[]
   positions     Position[]
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt

@@ -8,6 +8,18 @@ export const submitOT = async (req: AuthRequest, res: Response) => {
     const { date, startTime, endTime, hours, type, reason } = req.body;
 
     try {
+        // Get user info for notification
+        const user = await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                firstName: true,
+                lastName: true,
+                firstNameTh: true,
+                lastNameTh: true,
+                employeeId: true
+            }
+        });
+
         const ot = await prisma.oTRequest.create({
             data: {
                 userId,
@@ -18,8 +30,63 @@ export const submitOT = async (req: AuthRequest, res: Response) => {
                 type, // Weekday/Weekend
                 reason,
                 status: 'PENDING'
+            },
+            include: {
+                user: {
+                    select: {
+                        firstName: true,
+                        lastName: true,
+                        firstNameTh: true,
+                        lastNameTh: true
+                    }
+                }
             }
         });
+
+        // Create notifications for all HR_ADMIN users
+        try {
+            const hrAdmins = await prisma.user.findMany({
+                where: {
+                    role: 'HR_ADMIN'
+                },
+                select: {
+                    id: true
+                }
+            });
+
+            const employeeName = user?.firstNameTh && user?.lastNameTh
+                ? `${user.firstNameTh} ${user.lastNameTh}`
+                : `${user?.firstName || ''} ${user?.lastName || ''}`.trim();
+
+            const dateStr = new Date(date).toLocaleDateString('th-TH', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+
+            // Create notification for each HR admin
+            await prisma.notification.createMany({
+                data: hrAdmins.map(hr => ({
+                    userId: hr.id,
+                    type: 'approval',
+                    title: 'คำขอ OT ใหม่',
+                    message: `${employeeName} ส่งคำขอ OT สำหรับวันที่ ${dateStr} (${hours} ชม.)`,
+                    relatedId: ot.id.toString()
+                }))
+            });
+
+            logger.info('OT notifications created for HR admins', {
+                otId: ot.id,
+                hrAdminCount: hrAdmins.length
+            });
+        } catch (notifError: any) {
+            logger.error('Failed to create OT notifications', {
+                error: notifError.message,
+                otId: ot.id
+            });
+            // Continue even if notification creation fails
+        }
+
         logger.info('OT request submitted', {
             otId: ot.id,
             userId
@@ -80,24 +147,88 @@ export const getAllOTs = async (req: AuthRequest, res: Response) => {
 
 export const updateStatus = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { status } = req.body;
+    let { status } = req.body;
 
     try {
-        const updated = await prisma.oTRequest.update({
-            where: { id: Number(id) },
-            data: { status, approverId: req.user.id }
-        });
+        // Normalize status to uppercase
+        if (typeof status === 'string') {
+            status = status.toUpperCase();
+        }
 
-        // Notify
-        await prisma.notification.create({
-            data: {
-                userId: updated.userId,
-                type: 'ot',
-                title: `OT Request ${status}`,
-                message: `Your OT request has been ${status.toLowerCase()}.`,
-                relatedId: updated.id.toString()
+        // Validate status
+        const validStatuses = ['PENDING', 'APPROVED', 'REJECTED'];
+        if (!validStatuses.includes(status)) {
+            return res.status(400).json({
+                message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`,
+                code: 'INVALID_STATUS'
+            });
+        }
+
+        // Check if OT request exists
+        const existingOT = await prisma.oTRequest.findUnique({
+            where: { id: Number(id) },
+            include: {
+                user: {
+                    select: {
+                        firstName: true,
+                        lastName: true,
+                        firstNameTh: true,
+                        lastNameTh: true
+                    }
+                }
             }
         });
+
+        if (!existingOT) {
+            return res.status(404).json({
+                message: 'OT request not found',
+                code: 'NOT_FOUND'
+            });
+        }
+
+        // Update status
+        const updated = await prisma.oTRequest.update({
+            where: { id: Number(id) },
+            data: { 
+                status: status as any,
+                approverId: req.user.id 
+            }
+        });
+
+        // Create notification for employee
+        try {
+            const employeeName = existingOT.user.firstNameTh && existingOT.user.lastNameTh
+                ? `${existingOT.user.firstNameTh} ${existingOT.user.lastNameTh}`
+                : `${existingOT.user.firstName} ${existingOT.user.lastName}`;
+
+            const statusText = status === 'APPROVED' ? 'อนุมัติแล้ว' : 'ไม่อนุมัติ';
+            const dateStr = new Date(existingOT.date).toLocaleDateString('th-TH', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+
+            await prisma.notification.create({
+                data: {
+                    userId: updated.userId,
+                    type: 'ot',
+                    title: status === 'APPROVED' ? 'คำขอ OT อนุมัติแล้ว' : 'คำขอ OT ไม่อนุมัติ',
+                    message: `คำขอ OT ของคุณสำหรับวันที่ ${dateStr} (${existingOT.hours} ชม.) ถูก${statusText}`,
+                    relatedId: updated.id.toString()
+                }
+            });
+
+            logger.info('OT notification created', {
+                otId: updated.id,
+                userId: updated.userId
+            });
+        } catch (notifError: any) {
+            logger.error('Failed to create OT notification', {
+                error: notifError.message,
+                otId: updated.id
+            });
+            // Continue even if notification creation fails
+        }
 
         logger.info('OT status updated', {
             otId: Number(id),

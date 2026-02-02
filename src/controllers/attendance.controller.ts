@@ -5,6 +5,13 @@ import { startOfDay, endOfDay } from 'date-fns';
 import { checkLocationWithinRadius } from '../utils/distance';
 import logger from '../utils/logger';
 import { validateCoordinates, validateRequired } from '../utils/validation';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+dayjs.tz.setDefault('Asia/Bangkok');
 
 export const clockIn = async (req: AuthRequest, res: Response) => {
     const userId = req.user.id;
@@ -31,7 +38,8 @@ export const clockIn = async (req: AuthRequest, res: Response) => {
         }
 
         // Check if already clocked in today
-        const today = startOfDay(now);
+        // FIX: Use UTC date to align with Prisma @db.Date behavior
+        const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
         const existing = await prisma.attendance.findFirst({
             where: {
                 userId,
@@ -95,6 +103,8 @@ export const clockIn = async (req: AuthRequest, res: Response) => {
 
         res.json({
             ...attendance,
+            clockIn: dayjs(attendance.clockIn).tz('Asia/Bangkok').format(),
+            date: dayjs(attendance.date).tz('Asia/Bangkok').format('YYYY-MM-DD'),
             distance: locationCheck.distance
         });
     } catch (error: any) {
@@ -116,7 +126,8 @@ export const clockOut = async (req: AuthRequest, res: Response) => {
     const userId = req.user.id;
     const { lat, lng, address, photoUrl } = req.body;
     const now = new Date();
-    const today = startOfDay(now);
+    // FIX: Use UTC date to align with Prisma @db.Date behavior
+    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 
     try {
         // Validate location data
@@ -203,13 +214,14 @@ export const clockOut = async (req: AuthRequest, res: Response) => {
         });
 
         // Log activity
-        await createActivityLog(req, 'UPDATE', 'Attendance', {
+        // Log activity
+        logger.info('User Activity:', {
+            action: 'UPDATE',
+            module: 'Attendance',
+            userId: req.user?.id,
             entityId: updated.id,
-            description: `ออกงานเวลา ${now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}`,
-            menu: 'การลงเวลา',
-            operationType: 'ออกงาน',
+            description: `Clock out at ${now.toLocaleTimeString('th-TH')}`,
             details: { 
-                date: updated.date.toISOString().split('T')[0],
                 workHours: updated.workHours,
                 distance: locationCheck.distance 
             }
@@ -217,6 +229,9 @@ export const clockOut = async (req: AuthRequest, res: Response) => {
 
         res.json({
             ...updated,
+            clockIn: dayjs(updated.clockIn).tz('Asia/Bangkok').format(),
+            clockOut: updated.clockOut ? dayjs(updated.clockOut).tz('Asia/Bangkok').format() : null,
+            date: dayjs(updated.date).tz('Asia/Bangkok').format('YYYY-MM-DD'),
             distance: locationCheck.distance
         });
     } catch (error: any) {
@@ -259,7 +274,9 @@ export const getHistory = async (req: AuthRequest, res: Response) => {
 
 export const getTodayStatus = async (req: AuthRequest, res: Response) => {
     const userId = req.user.id;
-    const today = startOfDay(new Date());
+    const now = new Date();
+    // FIX: Use UTC date to align with Prisma @db.Date behavior
+    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 
     try {
         const record = await prisma.attendance.findFirst({
@@ -287,7 +304,8 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
 
         // Filter by specific date
         if (date) {
-            const targetDate = startOfDay(new Date(date as string));
+            // FIX: Parse YYYY-MM-DD directly to UTC midnight
+            const targetDate = new Date(date as string);
             where.date = targetDate;
         }
 

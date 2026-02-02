@@ -1,10 +1,11 @@
 {
-  "watch": ["src"],
-  "ext": "ts,json",
-  "ignore": ["src/**/*.test.ts", "src/**/*.spec.ts"],
-  "exec": "ts-node",
-  "env": {
-    "NODE_ENV": "development"
+    "watch": ["src"],
+    "ext": "ts,json",
+    "ignore": ["src/**/*.test.ts", "src/**/*.spec.ts"],
+    "delay": 2000,
+    "exec": "node -r ts-node/register --max-old-space-size=4096",
+    "env": {
+      "NODE_ENV": "development"
+    }
   }
-}
 

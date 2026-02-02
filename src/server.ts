@@ -113,10 +113,21 @@ const gracefulShutdown = async (signal: string) => {
 // Handle termination signals
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+// Handle nodemon restart signal
+process.once('SIGUSR2', () => gracefulShutdown('SIGUSR2'));
 
 // Handle Windows termination (SIGINT is already handled above, but we can add additional handling if needed)
 // Note: SIGINT and SIGTERM should work on Windows with Node.js, but if issues occur,
 // we can add process.on('SIGBREAK') for Windows specifically
+
+process.on('exit', (code) => {
+    if (code !== 0) {
+        console.error(`Process exited with code: ${code}`);
+        logger.error(`Process exited with code: ${code}`);
+    } else {
+        logger.info('Process exited gracefully (0)');
+    }
+});
 
 // ============================================
 // PROCESS MONITORING

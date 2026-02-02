@@ -328,19 +328,63 @@ export const getPayrollRecords = async (req: Request, res: Response) => {
 export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
     try {
         const { userId, period, baseSalary, allowances, deductions, overtime, bonus, netSalary, status } = req.body;
-        const data = await prisma.payrollRecord.create({
-            data: {
+
+        // Check if record exists - find the latest one if multiple exist
+        const existingRecords = await prisma.payrollRecord.findMany({
+            where: {
                 userId: Number(userId),
-                period,
-                baseSalary: Number(baseSalary),
-                allowances: Number(allowances) || 0,
-                deductions: Number(deductions) || 0,
-                overtime: Number(overtime) || 0,
-                bonus: Number(bonus) || 0,
-                netSalary: Number(netSalary),
-                status: status || 'Draft'
+                period: period
+            },
+            orderBy: {
+                id: 'desc' // Get the latest one
             }
         });
+
+        const existingRecord = existingRecords.length > 0 ? existingRecords[0] : null;
+        
+        // If there are multiple records, delete the old ones and keep only the latest
+        if (existingRecords.length > 1) {
+            const idsToDelete = existingRecords.slice(1).map(r => r.id);
+            await prisma.payrollRecord.deleteMany({
+                where: {
+                    id: { in: idsToDelete }
+                }
+            });
+        }
+
+        let data;
+
+        if (existingRecord) {
+            // Update existing record
+            data = await prisma.payrollRecord.update({
+                where: { id: existingRecord.id },
+                data: {
+                    baseSalary: Number(baseSalary),
+                    allowances: Number(allowances) || 0,
+                    deductions: Number(deductions) || 0,
+                    overtime: Number(overtime) || 0,
+                    bonus: Number(bonus) || 0,
+                    netSalary: Number(netSalary),
+                    status: status || existingRecord.status
+                }
+            });
+        } else {
+            // Create new record
+            data = await prisma.payrollRecord.create({
+                data: {
+                    userId: Number(userId),
+                    period,
+                    baseSalary: Number(baseSalary),
+                    allowances: Number(allowances) || 0,
+                    deductions: Number(deductions) || 0,
+                    overtime: Number(overtime) || 0,
+                    bonus: Number(bonus) || 0,
+                    netSalary: Number(netSalary),
+                    status: status || 'Draft'
+                }
+            });
+        }
+
         res.status(201).json(data);
     } catch (error: any) {
         logger.error('Create payroll record error:', {

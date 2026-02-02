@@ -44,3 +44,45 @@ export const markRead = async (req: AuthRequest, res: Response) => {
         });
     }
 };
+
+export const deleteNotification = async (req: AuthRequest, res: Response) => {
+    const { id } = req.params;
+    try {
+        // Check if notification exists and belongs to user
+        const notification = await prisma.notification.findUnique({
+            where: { id: Number(id) }
+        });
+
+        if (!notification) {
+            return res.status(404).json({ message: 'Notification not found' });
+        }
+
+        // Only allow users to delete their own notifications
+        if (notification.userId !== req.user.id) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
+
+        // Delete notification
+        await prisma.notification.delete({
+            where: { id: Number(id) }
+        });
+
+        logger.info('Notification deleted successfully', { 
+            notificationId: id, 
+            userId: req.user.id 
+        });
+
+        res.json({ message: 'Notification deleted successfully' });
+    } catch (error: any) {
+        logger.error('Delete notification error:', {
+            error: error.message,
+            stack: error.stack,
+            notificationId: id,
+            userId: req.user.id
+        });
+        res.status(500).json({
+            message: 'Error deleting notification',
+            code: 'SERVER_ERROR'
+        });
+    }
+};

@@ -20,6 +20,20 @@ app.use(cors({
 }));
 app.use(helmet({
     crossOriginResourcePolicy: false, // Allow loading images/files
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc: ["'self'"],
+            styleSrc: ["'self'", "'unsafe-inline'"],
+            scriptSrc: ["'self'"],
+            imgSrc: ["'self'", "data:", "blob:"],
+            fontSrc: ["'self'"],
+            connectSrc: ["'self'"],
+            frameSrc: ["'self'", "blob:"],
+            objectSrc: ["'none'"],
+            mediaSrc: ["'self'"],
+            frameAncestors: ["'self'", "'none'"], // Allow embedding in same origin
+        },
+    },
 }));
 app.use(morgan('combined', {
     stream: {

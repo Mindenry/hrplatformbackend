@@ -150,28 +150,29 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
             baseSalary
         } = req.body;
 
-        // Check if user is updating themselves or is HR_ADMIN
-        if (req.user.id !== userId && req.user.role !== 'HR_ADMIN') {
+        // Check if user is updating themselves or is HR_ADMIN or MANAGER
+        if (req.user.id !== userId && req.user.role !== 'HR_ADMIN' && req.user.role !== 'MANAGER') {
             return res.status(403).json({ message: 'Forbidden' });
         }
 
         // Only HR_ADMIN can change role
-        const updateData: any = {
-            phone,
-            firstName,
-            lastName,
-            firstNameTh,
-            lastNameTh,
-            departmentId: departmentId ? Number(departmentId) : undefined,
-            positionId: positionId ? Number(positionId) : undefined,
-            department,
-            position,
-            profileImage
-        };
+        const updateData: any = {};
 
-        if (req.user.role === 'HR_ADMIN') {
-            if (role) updateData.role = role;
-            if (startDate) updateData.startDate = new Date(startDate);
+        // Only include fields that are actually provided
+        if (phone !== undefined) updateData.phone = phone;
+        if (firstName !== undefined) updateData.firstName = firstName;
+        if (lastName !== undefined) updateData.lastName = lastName;
+        if (firstNameTh !== undefined) updateData.firstNameTh = firstNameTh;
+        if (lastNameTh !== undefined) updateData.lastNameTh = lastNameTh;
+        if (departmentId !== undefined) updateData.departmentId = Number(departmentId);
+        if (positionId !== undefined) updateData.positionId = Number(positionId);
+        if (department !== undefined) updateData.department = department;
+        if (position !== undefined) updateData.position = position;
+        if (profileImage !== undefined) updateData.profileImage = profileImage;
+
+        if (req.user.role === 'HR_ADMIN' || req.user.role === 'MANAGER') {
+            if (role !== undefined) updateData.role = role;
+            if (startDate !== undefined) updateData.startDate = new Date(startDate);
             if (baseSalary !== undefined) updateData.baseSalary = Number(baseSalary);
         }
 

@@ -79,14 +79,14 @@ export const getMyBalances = async (req: AuthRequest, res: Response) => {
         });
 
         // Calculate balances for each leave type
-        const balances = leaveTypes.map(leaveType => {
+        const balances = leaveTypes.map((leaveType: any) => {
             // Find quota for this leave type
-            const quota = quotas.find(q => q.leaveTypeId === leaveType.id);
-            
+            const quota = quotas.find((q: any) => q.leaveTypeId === leaveType.id);
+
             // Calculate used days from approved leaves of this type
             const used = approvedLeaves
-                .filter(leave => leave.type === leaveType.name || leave.typeTh === leaveType.nameTh)
-                .reduce((sum, leave) => sum + (leave.days || 0), 0);
+                .filter((leave: any) => leave.type === leaveType.name || leave.typeTh === leaveType.nameTh)
+                .reduce((sum: number, leave: any) => sum + (leave.days || 0), 0);
 
             // If no quota record exists for user, show 0 (user hasn't been assigned quota yet)
             // Only show quota if user has a LeaveQuota record assigned

@@ -76,100 +76,101 @@ export async function generatePayslipPDF(data: PayslipData, outputPath: string):
             // ====== HEADER SECTION ======
             let yPos = margin;
 
-            // กรอบหัวกระดาษ
-            doc.rect(margin, yPos, contentWidth, 80)
+            // กรอบหัวกระดาษ (ลดขนาดจาก 80 เป็น 60)
+            doc.rect(margin, yPos, contentWidth, 60)
                .lineWidth(1.5)
                .strokeColor(darkGray)
                .stroke();
 
             // ชื่อบริษัท (ไทย/อังกฤษ)
-            yPos += 15;
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(16);
-            else doc.font('Helvetica-Bold').fontSize(16);
+            yPos += 12;
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(14);
+            else doc.font('Helvetica-Bold').fontSize(14);
             
             doc.fillColor(black)
-               .text(data.companyNameTh || data.companyName || 'บริษัท ตัวอย่าง จำกัด', margin + 15, yPos, {
-                   width: contentWidth - 230,
+               .text(data.companyNameTh || data.companyName || 'บริษัท ตัวอย่าง จำกัด', margin + 12, yPos, {
+                   width: contentWidth - 200,
                    align: 'left'
                });
 
             // หัวเอกสาร "ใบแจ้งเงินเดือน" ด้านขวา
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(18);
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(16);
+            else doc.font('Helvetica-Bold').fontSize(16);
             doc.fillColor(black)
-               .text('ใบแจ้งเงินเดือน', pageWidth - margin - 200, yPos - 2, {
-                   width: 185,
+               .text('ใบแจ้งเงินเดือน', pageWidth - margin - 180, yPos - 2, {
+                   width: 165,
                    align: 'center'
                });
             
-            doc.fontSize(12)
-               .text('PAYSLIP', pageWidth - margin - 200, yPos + 20, {
-                   width: 185,
+            doc.fontSize(11)
+               .text('PAYSLIP', pageWidth - margin - 180, yPos + 16, {
+                   width: 165,
                    align: 'center'
                });
 
-            // ที่อยู่บริษัท
-            yPos += 25;
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
-            else doc.font('Helvetica').fontSize(10);
+            // ที่อยู่บริษัทและ Tax ID (รวมกัน)
+            yPos += 20;
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(9);
+            else doc.font('Helvetica').fontSize(9);
             
             doc.fillColor(mediumGray);
             if (data.companyAddressTh || data.companyAddress) {
-                doc.text(data.companyAddressTh || data.companyAddress || '', margin + 15, yPos, {
-                    width: contentWidth - 230,
-                    lineGap: 2
+                doc.text(data.companyAddressTh || data.companyAddress || '', margin + 12, yPos, {
+                    width: contentWidth - 200,
+                    lineGap: 1
                 });
             }
             
-            yPos += 20;
+            yPos += 12;
             if (data.taxId) {
-                doc.text(`เลขประจำตัวผู้เสียภาษี: ${data.taxId}`, margin + 15, yPos);
+                doc.text(`เลขประจำตัวผู้เสียภาษี: ${data.taxId}`, margin + 12, yPos);
             }
 
-            yPos += 35;
+            yPos += 25;
 
             // ====== ข้อมูลพนักงาน ======
-            // กรอบข้อมูลพนักงาน
-            doc.rect(margin, yPos, contentWidth, 75)
+            // กรอบข้อมูลพนักงาน (ลดขนาดจาก 75 เป็น 60)
+            doc.rect(margin, yPos, contentWidth, 60)
                .fillAndStroke(lightGray, borderGray)
                .lineWidth(0.5);
 
-            yPos += 12;
+            yPos += 10;
             doc.fillColor(black);
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
-            else doc.font('Helvetica-Bold').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(10);
+            else doc.font('Helvetica-Bold').fontSize(10);
 
             // แถวที่ 1
-            const col1 = margin + 15;
-            const col2 = col1 + 120;
-            const col3 = margin + contentWidth / 2 + 15;
-            const col4 = col3 + 100;
+            const col1 = margin + 12;
+            const col2 = col1 + 110;
+            const col3 = margin + contentWidth / 2 + 12;
+            const col4 = col3 + 90;
 
             doc.text('ชื่อ-นามสกุล:', col1, yPos);
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(11);
-            else doc.font('Helvetica').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
+            else doc.font('Helvetica').fontSize(10);
             doc.text(data.employeeNameTh || data.employeeName, col2, yPos);
 
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
-            else doc.font('Helvetica-Bold').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(10);
+            else doc.font('Helvetica-Bold').fontSize(10);
             doc.text('งวดเงินเดือน:', col3, yPos);
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(11);
-            else doc.font('Helvetica').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
+            else doc.font('Helvetica').fontSize(10);
             doc.text(data.period, col4, yPos);
 
             // แถวที่ 2
-            yPos += 18;
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
-            else doc.font('Helvetica-Bold').fontSize(11);
+            yPos += 15;
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(10);
+            else doc.font('Helvetica-Bold').fontSize(10);
             doc.text('รหัสพนักงาน:', col1, yPos);
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(11);
-            else doc.font('Helvetica').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
+            else doc.font('Helvetica').fontSize(10);
             doc.text(data.employeeId, col2, yPos);
 
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
-            else doc.font('Helvetica-Bold').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(10);
+            else doc.font('Helvetica-Bold').fontSize(10);
             doc.text('วันที่จ่ายเงิน:', col3, yPos);
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(11);
-            else doc.font('Helvetica').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
+            else doc.font('Helvetica').fontSize(10);
             const payDate = new Date();
             doc.text(payDate.toLocaleDateString('th-TH', { 
                 year: 'numeric', 
@@ -178,22 +179,22 @@ export async function generatePayslipPDF(data: PayslipData, outputPath: string):
             }), col4, yPos);
 
             // แถวที่ 3
-            yPos += 18;
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
-            else doc.font('Helvetica-Bold').fontSize(11);
+            yPos += 15;
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(10);
+            else doc.font('Helvetica-Bold').fontSize(10);
             doc.text('แผนก:', col1, yPos);
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(11);
-            else doc.font('Helvetica').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
+            else doc.font('Helvetica').fontSize(10);
             doc.text(data.departmentTh || data.department || '-', col2, yPos);
 
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
-            else doc.font('Helvetica-Bold').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(10);
+            else doc.font('Helvetica-Bold').fontSize(10);
             doc.text('ตำแหน่ง:', col3, yPos);
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(11);
-            else doc.font('Helvetica').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
+            else doc.font('Helvetica').fontSize(10);
             doc.text(data.positionTh || data.position || '-', col4, yPos);
 
-            yPos += 30;
+            yPos += 20;
 
             // ====== ตารางรายละเอียดเงินเดือน ======
             const tableStartY = yPos;
@@ -201,30 +202,30 @@ export async function generatePayslipPDF(data: PayslipData, outputPath: string):
             const gapWidth = contentWidth * 0.04;
             const rightColWidth = contentWidth * 0.48;
 
-            // ฟังก์ชันวาดตาราง
+            // ฟังก์ชันวาดตาราง (ลดขนาด)
             const drawTableHeader = (x: number, y: number, width: number, title: string) => {
-                doc.rect(x, y, width, 30)
+                doc.rect(x, y, width, 25)
                    .fillAndStroke(darkGray, darkGray);
                 
-                if (hasThaiFont) doc.font('ThaiFontBold').fontSize(12);
-                else doc.font('Helvetica-Bold').fontSize(12);
+                if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
+                else doc.font('Helvetica-Bold').fontSize(11);
                 doc.fillColor(white)
-                   .text(title, x, y + 9, { width: width, align: 'center' });
+                   .text(title, x, y + 7, { width: width, align: 'center' });
             };
 
             const drawTableRow = (x: number, y: number, width: number, label: string, amount: number, isLast: boolean = false) => {
-                // พื้นหลังแถว
-                doc.rect(x, y, width, 25)
+                // พื้นหลังแถว (ลดขนาดจาก 25 เป็น 20)
+                doc.rect(x, y, width, 20)
                    .fillAndStroke(white, borderGray)
                    .lineWidth(0.5);
                 
-                if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
-                else doc.font('Helvetica').fontSize(10);
+                if (hasThaiFont) doc.font('ThaiFont').fontSize(9);
+                else doc.font('Helvetica').fontSize(9);
                 doc.fillColor(black)
-                   .text(label, x + 10, y + 7);
+                   .text(label, x + 8, y + 6);
                 
                 doc.text(amount.toLocaleString('th-TH', { minimumFractionDigits: 2 }), 
-                    x + width - 90, y + 7, { width: 80, align: 'right' });
+                    x + width - 80, y + 6, { width: 70, align: 'right' });
             };
 
             // หัวตาราง - รายได้
@@ -233,9 +234,9 @@ export async function generatePayslipPDF(data: PayslipData, outputPath: string):
             // หัวตาราง - รายการหัก
             drawTableHeader(margin + leftColWidth + gapWidth, tableStartY, rightColWidth, 'รายการหัก (DEDUCTIONS)');
 
-            // รายการรายได้
-            let earningsY = tableStartY + 30;
-            const rowHeight = 25;
+            // รายการรายได้ (ลดขนาด header)
+            let earningsY = tableStartY + 25;
+            const rowHeight = 20;
 
             drawTableRow(margin, earningsY, leftColWidth, 'เงินเดือนประจำ', data.baseSalary);
             earningsY += rowHeight;
@@ -255,8 +256,8 @@ export async function generatePayslipPDF(data: PayslipData, outputPath: string):
                 earningsY += rowHeight;
             }
 
-            // รายการหัก
-            let deductionsY = tableStartY + 30;
+            // รายการหัก (ลดขนาด header)
+            let deductionsY = tableStartY + 25;
 
             if (data.socialSecurity && data.socialSecurity > 0) {
                 drawTableRow(margin + leftColWidth + gapWidth, deductionsY, rightColWidth, 'ประกันสังคม', data.socialSecurity);
@@ -283,126 +284,131 @@ export async function generatePayslipPDF(data: PayslipData, outputPath: string):
 
             // ถ้าไม่มีรายการหัก
             if (data.deductions === 0) {
-                doc.rect(margin + leftColWidth + gapWidth, deductionsY, rightColWidth, 25)
+                doc.rect(margin + leftColWidth + gapWidth, deductionsY, rightColWidth, 20)
                    .fillAndStroke(white, borderGray);
-                if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
+                if (hasThaiFont) doc.font('ThaiFont').fontSize(9);
+                else doc.font('Helvetica').fontSize(9);
                 doc.fillColor(mediumGray)
-                   .text('ไม่มีรายการหัก', margin + leftColWidth + gapWidth + 10, deductionsY + 7);
+                   .text('ไม่มีรายการหัก', margin + leftColWidth + gapWidth + 8, deductionsY + 6);
                 deductionsY += rowHeight;
             }
 
-            // บรรทัดรวม
-            const summaryY = Math.max(earningsY, deductionsY) + 5;
+            // บรรทัดรวม (ลด spacing)
+            const summaryY = Math.max(earningsY, deductionsY) + 3;
 
-            // รวมรายได้
-            doc.rect(margin, summaryY, leftColWidth, 30)
+            // รวมรายได้ (ลดขนาดจาก 30 เป็น 25)
+            doc.rect(margin, summaryY, leftColWidth, 25)
                .fillAndStroke(lightGray, borderGray)
                .lineWidth(1);
             
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
-            else doc.font('Helvetica-Bold').fontSize(11);
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(10);
+            else doc.font('Helvetica-Bold').fontSize(10);
             doc.fillColor(black)
-               .text('รวมรายได้ทั้งหมด', margin + 10, summaryY + 9);
+               .text('รวมรายได้ทั้งหมด', margin + 8, summaryY + 8);
             
             const totalEarnings = data.baseSalary + (data.overtime || 0) + (data.allowances || 0) + (data.bonus || 0);
-            doc.fontSize(12)
+            doc.fontSize(11)
                .text(totalEarnings.toLocaleString('th-TH', { minimumFractionDigits: 2 }), 
-                   margin + leftColWidth - 90, summaryY + 8, { width: 80, align: 'right' });
+                   margin + leftColWidth - 80, summaryY + 7, { width: 70, align: 'right' });
 
-            // รวมรายการหัก
-            doc.rect(margin + leftColWidth + gapWidth, summaryY, rightColWidth, 30)
+            // รวมรายการหัก (ลดขนาดจาก 30 เป็น 25)
+            doc.rect(margin + leftColWidth + gapWidth, summaryY, rightColWidth, 25)
                .fillAndStroke(lightGray, borderGray)
                .lineWidth(1);
             
             doc.fillColor(black)
-               .text('รวมรายการหักทั้งหมด', margin + leftColWidth + gapWidth + 10, summaryY + 9);
+               .text('รวมรายการหักทั้งหมด', margin + leftColWidth + gapWidth + 8, summaryY + 8);
             
-            doc.fontSize(12)
+            doc.fontSize(11)
                .text(data.deductions.toLocaleString('th-TH', { minimumFractionDigits: 2 }), 
-                   margin + leftColWidth + gapWidth + rightColWidth - 90, summaryY + 8, { width: 80, align: 'right' });
+                   margin + leftColWidth + gapWidth + rightColWidth - 80, summaryY + 7, { width: 70, align: 'right' });
 
-            // ====== เงินได้สุทธิ ======
-            const netPayY = summaryY + 45;
+            // ====== เงินได้สุทธิ ====== (ลด spacing และขนาด)
+            const netPayY = summaryY + 25;
             
-            doc.rect(margin, netPayY, contentWidth, 45)
+            doc.rect(margin, netPayY, contentWidth, 30)
                .fillAndStroke(darkGray, darkGray)
                .lineWidth(1.5);
 
-            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(14);
-            else doc.font('Helvetica-Bold').fontSize(14);
+            if (hasThaiFont) doc.font('ThaiFontBold').fontSize(11);
+            else doc.font('Helvetica-Bold').fontSize(11);
             doc.fillColor(white)
-               .text('เงินได้สุทธิ (NET PAY)', margin + 20, netPayY + 14);
+               .text('เงินได้สุทธิ (NET PAY)', margin + 15, netPayY + 8);
 
-            doc.fontSize(18)
+            doc.fontSize(15)
                .text('฿ ' + data.netSalary.toLocaleString('th-TH', { minimumFractionDigits: 2 }), 
-                   pageWidth - margin - 200, netPayY + 12, { width: 180, align: 'right' });
+                   pageWidth - margin - 180, netPayY + 7, { width: 165, align: 'right' });
 
             // ====== บัญชีธนาคาร (ถ้ามี) ======
-            let footerY = netPayY + 65;
+            let footerY = netPayY + 35;
             
             if (data.bankAccount) {
-                if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
-                else doc.font('Helvetica').fontSize(10);
+                if (hasThaiFont) doc.font('ThaiFont').fontSize(8);
+                else doc.font('Helvetica').fontSize(8);
                 doc.fillColor(mediumGray)
                    .text(`โอนเข้าบัญชีเลขที่: ${data.bankAccount}`, margin, footerY, {
                        align: 'center',
                        width: contentWidth
                    });
-                footerY += 25;
-            } else {
                 footerY += 15;
+            } else {
+                footerY += 12;
             }
 
-            // ====== ลายเซ็น ======
-            const signatureY = pageHeight - 120;
-            const signatureWidth = 180;
+            // ====== ลายเซ็น ====== (ขยับลงมาให้มี spacing ที่เหมาะสม)
+            const signatureY = footerY + 8;
+            const signatureWidth = 150;
 
-            // เส้นลายเซ็นผู้จ่าย
-            doc.moveTo(margin + 40, signatureY)
-               .lineTo(margin + 40 + signatureWidth, signatureY)
+            // เส้นลายเซ็นผู้จ่าย (ลดขนาดและ spacing)
+            doc.moveTo(margin + 35, signatureY)
+               .lineTo(margin + 35 + signatureWidth, signatureY)
                .strokeColor(black)
-               .lineWidth(0.8)
+               .lineWidth(0.7)
                .stroke();
 
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(9);
+            else doc.font('Helvetica').fontSize(9);
             doc.fillColor(black)
-               .text('ผู้มีอำนาจลงนาม', margin + 40, signatureY + 8, {
+               .text('ผู้มีอำนาจลงนาม', margin + 35, signatureY + 6, {
                    width: signatureWidth,
                    align: 'center'
                });
             
-            doc.fontSize(9)
-               .fillColor(mediumGray)
-               .text('(Authorized Signature)', margin + 40, signatureY + 22, {
-                   width: signatureWidth,
-                   align: 'center'
-               });
-
-            // เส้นลายเซ็นผู้รับ
-            doc.moveTo(pageWidth - margin - 40 - signatureWidth, signatureY)
-               .lineTo(pageWidth - margin - 40, signatureY)
-               .strokeColor(black)
-               .stroke();
-
-            if (hasThaiFont) doc.font('ThaiFont').fontSize(10);
-            doc.fillColor(black)
-               .text('ผู้รับเงิน', pageWidth - margin - 40 - signatureWidth, signatureY + 8, {
-                   width: signatureWidth,
-                   align: 'center'
-               });
-            
-            doc.fontSize(9)
-               .fillColor(mediumGray)
-               .text('(Receiver)', pageWidth - margin - 40 - signatureWidth, signatureY + 22, {
-                   width: signatureWidth,
-                   align: 'center'
-               });
-
-            // ====== หมายเหตุท้ายเอกสาร ======
             doc.fontSize(8)
                .fillColor(mediumGray)
+               .text('(Authorized Signature)', margin + 35, signatureY + 16, {
+                   width: signatureWidth,
+                   align: 'center'
+               });
+
+            // เส้นลายเซ็นผู้รับ (ลดขนาดและ spacing)
+            doc.moveTo(pageWidth - margin - 35 - signatureWidth, signatureY)
+               .lineTo(pageWidth - margin - 35, signatureY)
+               .strokeColor(black)
+               .lineWidth(0.7)
+               .stroke();
+
+            if (hasThaiFont) doc.font('ThaiFont').fontSize(9);
+            else doc.font('Helvetica').fontSize(9);
+            doc.fillColor(black)
+               .text('ผู้รับเงิน', pageWidth - margin - 35 - signatureWidth, signatureY + 6, {
+                   width: signatureWidth,
+                   align: 'center'
+               });
+            
+            doc.fontSize(8)
+               .fillColor(mediumGray)
+               .text('(Receiver)', pageWidth - margin - 35 - signatureWidth, signatureY + 16, {
+                   width: signatureWidth,
+                   align: 'center'
+               });
+
+            // ====== หมายเหตุท้ายเอกสาร ====== (ขยับลงมาหน่อย)
+            const noteY = signatureY + 35;
+            doc.fontSize(7)
+               .fillColor(mediumGray)
                .text('เอกสารนี้สร้างโดยระบบคอมพิวเตอร์ มีผลใช้บังคับโดยไม่ต้องลงลายเซ็น ตามนโยบายบริษัท', 
-                   margin, pageHeight - 60, {
+                   margin, noteY, {
                    align: 'center',
                    width: contentWidth
                });

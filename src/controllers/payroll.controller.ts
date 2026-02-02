@@ -85,7 +85,8 @@ export const downloadPayroll = async (req: AuthRequest, res: Response) => {
     try {
         const id = parseInt(req.params.id);
         
-        // Support token from query parameter (for mobile Linking.openURL)
+        // Use authenticated user from middleware (req.user)
+        // Support token from query parameter only as fallback for mobile app
         let user = req.user;
         if (!user && req.query.token) {
             try {
@@ -104,8 +105,9 @@ export const downloadPayroll = async (req: AuthRequest, res: Response) => {
             }
         }
         
+        // If no user from middleware and no valid token in query, return error
         if (!user) {
-            return res.status(401).json({ message: 'No token provided' });
+            return res.status(401).json({ message: 'Authentication required' });
         }
         
         const payroll = await prisma.payroll.findUnique({
@@ -516,7 +518,7 @@ export const generatePayslip = async (req: AuthRequest, res: Response) => {
             employeeNameTh: record.user.firstNameTh && record.user.lastNameTh 
                 ? `${record.user.firstNameTh} ${record.user.lastNameTh}` 
                 : '',
-            employeeId: record.user.employeeId,
+            employeeId: record.user.employeeId || `user-${record.userId}`,
             department: record.user.department || undefined,
             position: record.user.position || undefined,
             period: record.period,
@@ -533,10 +535,17 @@ export const generatePayslip = async (req: AuthRequest, res: Response) => {
             taxId: company?.taxIdNumber || undefined
         };
 
+        // Ensure uploads/documents directory exists
+        const documentsDir = path.join(__dirname, '../../uploads/documents');
+        if (!fs.existsSync(documentsDir)) {
+            fs.mkdirSync(documentsDir, { recursive: true });
+        }
+
         // Generate unique filename
         const timestamp = Date.now();
-        const filename = `payslip-${record.user.employeeId}-${record.period}-${timestamp}.pdf`;
-        const outputPath = path.join(__dirname, '../../uploads/documents', filename);
+        const employeeId = record.user.employeeId || `user-${record.userId}`;
+        const filename = `payslip-${employeeId}-${record.period}-${timestamp}.pdf`;
+        const outputPath = path.join(documentsDir, filename);
 
         // Generate PDF
         await generatePayslipPDF(payslipData, outputPath);
@@ -646,7 +655,7 @@ export const generateBulkPayslips = async (req: AuthRequest, res: Response) => {
                     employeeNameTh: record.user.firstNameTh && record.user.lastNameTh 
                         ? `${record.user.firstNameTh} ${record.user.lastNameTh}` 
                         : '',
-                    employeeId: record.user.employeeId,
+                    employeeId: record.user.employeeId || `user-${record.userId}`,
                     department: record.user.department || undefined,
                     position: record.user.position || undefined,
                     period: record.period,
@@ -663,10 +672,17 @@ export const generateBulkPayslips = async (req: AuthRequest, res: Response) => {
                     taxId: company?.taxIdNumber || undefined
                 };
 
+                // Ensure uploads/documents directory exists
+                const documentsDir = path.join(__dirname, '../../uploads/documents');
+                if (!fs.existsSync(documentsDir)) {
+                    fs.mkdirSync(documentsDir, { recursive: true });
+                }
+
                 // Generate PDF
                 const timestamp = Date.now();
-                const filename = `payslip-${record.user.employeeId}-${record.period}-${timestamp}.pdf`;
-                const outputPath = path.join(__dirname, '../../uploads/documents', filename);
+                const employeeId = record.user.employeeId || `user-${record.userId}`;
+                const filename = `payslip-${employeeId}-${record.period}-${timestamp}.pdf`;
+                const outputPath = path.join(documentsDir, filename);
 
                 await generatePayslipPDF(payslipData, outputPath);
 
@@ -686,7 +702,7 @@ export const generateBulkPayslips = async (req: AuthRequest, res: Response) => {
                 results.push({
                     recordId,
                     payrollId: payroll.id,
-                    employeeId: record.user.employeeId,
+                    employeeId: record.user.employeeId || `user-${record.userId}`,
                     employeeName: payslipData.employeeNameTh || payslipData.employeeName
                 });
             } catch (error: any) {

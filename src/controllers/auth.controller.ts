@@ -48,6 +48,20 @@ export const login = async (req: Request, res: Response) => {
             });
         }
 
+        // Restrict login to only HR_ADMIN role for web platform
+        // EMPLOYEE and MANAGER roles should use mobile app only
+        if (user.role !== 'HR_ADMIN') {
+            logger.warn('Login attempt by non-HR_ADMIN role (web platform restricted)', { 
+                email, 
+                userId: user.id, 
+                role: user.role 
+            });
+            return res.status(403).json({
+                message: 'Access denied. Only HR Admin can access the web platform. Please use the mobile app.',
+                code: 'ACCESS_DENIED'
+            });
+        }
+
         const token = jwt.sign(
             { id: user.id, email: user.email, role: user.role },
             process.env.JWT_SECRET || 'secret',

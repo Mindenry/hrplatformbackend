@@ -17,6 +17,12 @@ if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
+// Ensure uploads/documents directory exists
+const documentsDir = path.join(__dirname, '../uploads/documents');
+if (!fs.existsSync(documentsDir)) {
+    fs.mkdirSync(documentsDir, { recursive: true });
+}
+
 // Ensure logs directory exists (already handled in logger.ts, but double-check)
 const logsDir = path.join(__dirname, '../logs');
 if (!fs.existsSync(logsDir)) {

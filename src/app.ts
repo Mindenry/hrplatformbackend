@@ -82,12 +82,6 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 app.use('/api', routes);
 
 // 404 handler (must be after all routes)
-import { notFoundHandler, errorHandler } from './middlewares/errorHandler.middleware';
-app.use(notFoundHandler);
-
-// Global error handler (must be last)
-app.use(errorHandler);
-
 // Health check endpoint
 app.get('/health', (req, res) => {
     res.json({
@@ -106,14 +100,14 @@ app.get('/health/detailed', async (req, res) => {
         const dbCheckStart = Date.now();
         await Promise.race([
             prisma.$queryRaw`SELECT 1`,
-            new Promise((_, reject) => 
+            new Promise((_, reject) =>
                 setTimeout(() => reject(new Error('Database query timeout')), 5000)
             )
         ]);
         const dbResponseTime = Date.now() - dbCheckStart;
-        
+
         const metrics = monitoringService.getMetrics();
-        
+
         res.json({
             status: 'ok',
             timestamp: new Date().toISOString(),
@@ -143,12 +137,20 @@ app.get('/health/detailed', async (req, res) => {
 
 // Simple root endpoint
 app.get('/', (req, res) => {
-    res.json({ 
+    res.json({
         message: 'HR Platform API is running',
         version: '1.0.0',
         health: '/health',
         detailedHealth: '/health/detailed'
     });
 });
+
+import { notFoundHandler, errorHandler } from './middlewares/errorHandler.middleware';
+app.use(notFoundHandler);
+
+// Global error handler (must be last)
+app.use(errorHandler);
+
+
 
 export default app;

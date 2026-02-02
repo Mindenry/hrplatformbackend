@@ -389,7 +389,7 @@ export const getAppointmentById = async (req: AuthRequest, res: Response) => {
         }
 
         // Check if user is participant or creator
-        const isParticipant = appointment.participants.some(p => p.userId === userId);
+        const isParticipant = appointment.participants.some((p: any) => p.userId === userId);
         const isCreator = appointment.createdBy === userId;
 
         if (!isParticipant && !isCreator && req.user.role !== 'HR_ADMIN' && req.user.role !== 'MANAGER') {
@@ -450,10 +450,10 @@ export const getAllAppointments = async (req: AuthRequest, res: Response) => {
                     logger.warn('Invalid date range provided', { startDate, endDate });
                 }
             } catch (dateError: any) {
-                logger.warn('Date parsing error', { 
-                    error: dateError.message, 
-                    startDate, 
-                    endDate 
+                logger.warn('Date parsing error', {
+                    error: dateError.message,
+                    startDate,
+                    endDate
                 });
             }
         }
@@ -513,7 +513,7 @@ export const getAllAppointments = async (req: AuthRequest, res: Response) => {
                 meta: dbError.meta,
                 userId: req.user.id
             });
-            
+
             // Return empty array instead of error to prevent frontend crash
             return res.json([]);
         }
@@ -526,7 +526,7 @@ export const getAllAppointments = async (req: AuthRequest, res: Response) => {
             userId: req.user?.id,
             role: req.user?.role
         });
-        
+
         // Return empty array on error to prevent frontend crash
         // Return 200 with empty array instead of 500 error
         return res.status(200).json([]);

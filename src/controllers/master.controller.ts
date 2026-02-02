@@ -327,7 +327,32 @@ export const getPayrollRecords = async (req: Request, res: Response) => {
 
 export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
     try {
-        const { userId, period, baseSalary, allowances, deductions, overtime, bonus, netSalary, status } = req.body;
+        const { userId, period, baseSalary, allowances, deductions, overtime, bonus, status } = req.body;
+
+        // Get user to fetch baseSalary if not provided
+        const user = await prisma.user.findUnique({
+            where: { id: Number(userId) },
+            select: { baseSalary: true }
+        });
+
+        if (!user) {
+            return res.status(404).json({
+                message: 'User not found',
+                code: 'USER_NOT_FOUND'
+            });
+        }
+
+        // Use provided baseSalary or get from user's baseSalary
+        const finalBaseSalary = baseSalary !== undefined && baseSalary !== null 
+            ? Number(baseSalary) 
+            : (user.baseSalary || 0);
+
+        // Calculate netSalary
+        const finalAllowances = Number(allowances) || 0;
+        const finalDeductions = Number(deductions) || 0;
+        const finalOvertime = Number(overtime) || 0;
+        const finalBonus = Number(bonus) || 0;
+        const calculatedNetSalary = finalBaseSalary + finalAllowances + finalBonus + finalOvertime - finalDeductions;
 
         // Check if record exists - find the latest one if multiple exist
         const existingRecords = await prisma.payrollRecord.findMany({
@@ -341,10 +366,10 @@ export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
         });
 
         const existingRecord = existingRecords.length > 0 ? existingRecords[0] : null;
-        
+
         // If there are multiple records, delete the old ones and keep only the latest
         if (existingRecords.length > 1) {
-            const idsToDelete = existingRecords.slice(1).map(r => r.id);
+            const idsToDelete = existingRecords.slice(1).map((r: any) => r.id);
             await prisma.payrollRecord.deleteMany({
                 where: {
                     id: { in: idsToDelete }
@@ -355,16 +380,26 @@ export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
         let data;
 
         if (existingRecord) {
-            // Update existing record
+            // Update existing record - preserve manually edited values if provided, otherwise use calculated
+            // For baseSalary: if not provided, get from User table (not from existing record) to ensure latest value
+            const updateBaseSalary = baseSalary !== undefined && baseSalary !== null 
+                ? Number(baseSalary) 
+                : (user.baseSalary || 0);
+            const updateAllowances = allowances !== undefined ? Number(allowances) : existingRecord.allowances;
+            const updateDeductions = deductions !== undefined ? Number(deductions) : existingRecord.deductions;
+            const updateOvertime = overtime !== undefined ? Number(overtime) : existingRecord.overtime;
+            const updateBonus = bonus !== undefined ? Number(bonus) : existingRecord.bonus;
+            const updateNetSalary = updateBaseSalary + updateAllowances + updateBonus + updateOvertime - updateDeductions;
+
             data = await prisma.payrollRecord.update({
                 where: { id: existingRecord.id },
                 data: {
-                    baseSalary: Number(baseSalary),
-                    allowances: Number(allowances) || 0,
-                    deductions: Number(deductions) || 0,
-                    overtime: Number(overtime) || 0,
-                    bonus: Number(bonus) || 0,
-                    netSalary: Number(netSalary),
+                    baseSalary: updateBaseSalary,
+                    allowances: updateAllowances,
+                    deductions: updateDeductions,
+                    overtime: updateOvertime,
+                    bonus: updateBonus,
+                    netSalary: updateNetSalary,
                     status: status || existingRecord.status
                 }
             });
@@ -374,12 +409,12 @@ export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
                 data: {
                     userId: Number(userId),
                     period,
-                    baseSalary: Number(baseSalary),
-                    allowances: Number(allowances) || 0,
-                    deductions: Number(deductions) || 0,
-                    overtime: Number(overtime) || 0,
-                    bonus: Number(bonus) || 0,
-                    netSalary: Number(netSalary),
+                    baseSalary: finalBaseSalary,
+                    allowances: finalAllowances,
+                    deductions: finalDeductions,
+                    overtime: finalOvertime,
+                    bonus: finalBonus,
+                    netSalary: calculatedNetSalary,
                     status: status || 'Draft'
                 }
             });

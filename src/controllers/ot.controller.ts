@@ -66,7 +66,7 @@ export const submitOT = async (req: AuthRequest, res: Response) => {
 
             // Create notification for each HR admin
             await prisma.notification.createMany({
-                data: hrAdmins.map(hr => ({
+                data: hrAdmins.map((hr: any) => ({
                     userId: hr.id,
                     type: 'approval',
                     title: 'คำขอ OT ใหม่',
@@ -189,9 +189,9 @@ export const updateStatus = async (req: AuthRequest, res: Response) => {
         // Update status
         const updated = await prisma.oTRequest.update({
             where: { id: Number(id) },
-            data: { 
+            data: {
                 status: status as any,
-                approverId: req.user.id 
+                approverId: req.user.id
             }
         });
 

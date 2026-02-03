@@ -89,9 +89,7 @@ model User {
   // Invitations
   sentInvitations Invitation[] @relation("Inviter")
   
-  // Appointments
-  createdAppointments Appointment[] @relation("AppointmentCreator")
-  appointments AppointmentParticipant[]
+  // Appointments (Removed)
 
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -367,37 +365,7 @@ model Invitation {
   @@index([token])
 }
 
-model Appointment {
-  id          Int       @id @default(autoincrement())
-  title       String
-  titleTh     String?
-  description String?
-  location    String?
-  startDate   DateTime
-  endDate     DateTime
-  createdBy   Int
-  creator     User      @relation("AppointmentCreator", fields: [createdBy], references: [id])
-  participants AppointmentParticipant[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
 
-  @@index([startDate])
-  @@index([createdBy])
-}
-
-model AppointmentParticipant {
-  id            Int         @id @default(autoincrement())
-  appointmentId Int
-  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
-  userId        Int
-  user          User        @relation(fields: [userId], references: [id])
-  status        String      @default("PENDING") // PENDING, ACCEPTED, DECLINED
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
-
-  @@unique([appointmentId, userId])
-  @@index([userId])
-}
 
 model CompanyLocation {
   id          Int       @id @default(autoincrement())

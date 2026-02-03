@@ -24,8 +24,7 @@ async function main() {
         await prisma.shift.deleteMany();
         await prisma.invitation.deleteMany();
         await prisma.company.deleteMany();
-        await prisma.appointmentParticipant.deleteMany();
-        await prisma.appointment.deleteMany();
+
         await prisma.companyLocation.deleteMany();
 
         await prisma.leaveQuota.deleteMany();
@@ -596,28 +595,7 @@ async function main() {
     }
 
     // 15. Create Appointments
-    console.log('Creating Appointments...');
-    if (mockUsers.length >= 2) {
-        const appointment = await prisma.appointment.create({
-            data: {
-                title: "Weekly Team Sync",
-                titleTh: "ประชุมทีมประจำสัปดาห์",
-                description: "Discuss project progress and blockers",
-                location: "Meeting Room A",
-                startDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 10, 0, 0),
-                endDate: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 11, 0, 0),
-                createdBy: mockUsers[0].id
-            }
-        });
 
-        await prisma.appointmentParticipant.createMany({
-            data: [
-                { appointmentId: appointment.id, userId: mockUsers[0].id, status: 'ACCEPTED' },
-                { appointmentId: appointment.id, userId: mockUsers[2].id, status: 'ACCEPTED' },
-                { appointmentId: appointment.id, userId: mockUsers[3].id, status: 'PENDING' }
-            ]
-        });
-    }
 
     // 16. Create Notifications
     console.log('Creating Notifications...');

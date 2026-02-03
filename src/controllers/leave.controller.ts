@@ -210,7 +210,12 @@ export const getAllLeaves = async (req: AuthRequest, res: Response) => {
 // HR/Manager: Approve/Reject
 export const updateStatus = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
-    const { status } = req.body; // APPROVED or REJECTED
+    let { status } = req.body; // APPROVED or REJECTED
+
+    // Convert status to uppercase enum format if needed
+    if (status) {
+        status = status.toUpperCase();
+    }
 
     try {
         const updated = await prisma.leaveRequest.update({

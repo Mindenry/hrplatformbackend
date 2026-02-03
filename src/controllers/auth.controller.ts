@@ -52,14 +52,14 @@ export const login = async (req: Request, res: Response) => {
         // EMPLOYEE and MANAGER roles should use mobile app only
         const isMobileLogin = req.body.platform === 'mobile';
 
-        if (!isMobileLogin && user.role !== 'HR_ADMIN') {
-            logger.warn('Login attempt by non-HR_ADMIN role (web platform restricted)', {
+        if (!isMobileLogin && !['HR_ADMIN', 'CEO', 'MANAGER'].includes(user.role)) {
+            logger.warn('Login attempt by restricted role (web platform restricted)', {
                 email,
                 userId: user.id,
                 role: user.role
             });
             return res.status(403).json({
-                message: 'Access denied. Only HR Admin can access the web platform. Please use the mobile app.',
+                message: 'Access denied. Only HR Admin, CEO, and Managers can access the web platform. Please use the mobile app.',
                 code: 'ACCESS_DENIED'
             });
         }

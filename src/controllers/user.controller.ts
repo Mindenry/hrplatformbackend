@@ -150,8 +150,8 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
             baseSalary
         } = req.body;
 
-        // Check if user is updating themselves or is HR_ADMIN or MANAGER
-        if (req.user.id !== userId && req.user.role !== 'HR_ADMIN' && req.user.role !== 'MANAGER') {
+        // Check if user is updating themselves or is HR_ADMIN, CEO or MANAGER
+        if (req.user.id !== userId && req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO' && req.user.role !== 'MANAGER') {
             return res.status(403).json({ message: 'Forbidden' });
         }
 
@@ -170,7 +170,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
         if (position !== undefined) updateData.position = position;
         if (profileImage !== undefined) updateData.profileImage = profileImage;
 
-        if (req.user.role === 'HR_ADMIN' || req.user.role === 'MANAGER') {
+        if (req.user.role === 'HR_ADMIN' || req.user.role === 'CEO' || req.user.role === 'MANAGER') {
             if (role !== undefined) updateData.role = role;
             if (startDate !== undefined) updateData.startDate = new Date(startDate);
             if (baseSalary !== undefined) updateData.baseSalary = Number(baseSalary);
@@ -219,13 +219,13 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     const userId = parseInt(req.params.id);
     try {
 
-        // Only HR_ADMIN can delete users
-        if (req.user.role !== 'HR_ADMIN') {
+        // Only HR_ADMIN or CEO can delete users
+        if (req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
             return res.status(403).json({ message: 'Forbidden' });
         }
 
         // Get user info before deletion for logging
-        const deletedUser = await prisma.user.findUnique({ 
+        const deletedUser = await prisma.user.findUnique({
             where: { id: userId },
             select: { email: true, firstName: true, lastName: true, employeeId: true }
         });
@@ -269,8 +269,8 @@ export const getUserById = async (req: AuthRequest, res: Response) => {
     try {
         const userId = parseInt(req.params.id);
 
-        // Check if user is viewing themselves or is HR_ADMIN
-        if (req.user.id !== userId && req.user.role !== 'HR_ADMIN') {
+        // Check if user is viewing themselves or is HR_ADMIN/CEO
+        if (req.user.id !== userId && req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
             return res.status(403).json({ message: 'Forbidden' });
         }
 

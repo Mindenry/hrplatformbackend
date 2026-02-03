@@ -11,6 +11,372 @@ enum Role {
   EMPLOYEE
   HR_ADMIN
   MANAGER
+  CEO
+}
+
+model User {
+  id                     Int                      @id @default(autoincrement())
+  employeeId             String                   @unique
+  email                  String                   @unique
+  password               String
+  firstName              String
+  lastName               String
+  firstNameTh            String?
+  lastNameTh             String?
+  role                   Role                     @default(EMPLOYEE)
+  department             String?
+  position               String?
+  departmentId           Int?
+  positionId             Int?
+  startDate              DateTime                 @default(now())
+  profileImage           String?
+  phone                  String?
+  baseSalary             Float                    @default(0)
+  managerId              Int?
+  timeGroupId            Int?
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  Appointment            Appointment[]
+  AppointmentParticipant AppointmentParticipant[]
+  attendance             Attendance[]
+  managedDepartments     Department[]             @relation("DepartmentManager")
+  sentInvitations        Invitation[]             @relation("Inviter")
+  leaveQuotas            LeaveQuota[]
+  leaveRequests          LeaveRequest[]
+  notifications          Notification[]
+  otRequests             OTRequest[]
+  payrolls               Payroll[]
+  payrollRecords         PayrollRecord[]
+  probations             Probation[]
+  resignations           Resignation[]
+  departmentRef          Department?              @relation(fields: [departmentId], references: [id])
+  manager                User?                    @relation("ManagerToEmployee", fields: [managerId], references: [id])
+  subordinates           User[]                   @relation("ManagerToEmployee")
+  timeGroup              TimeGroup?               @relation(fields: [timeGroupId], references: [id])
+}
+
+model Department {
+  id        Int        @id @default(autoincrement())
+  name      String
+  nameTh    String?
+  managerId Int?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  manager   User?      @relation("DepartmentManager", fields: [managerId], references: [id])
+  positions Position[]
+  users     User[]
+}
+
+model Position {
+  id           Int        @id @default(autoincrement())
+  name         String
+  nameTh       String?
+  level        Int        @default(1)
+  departmentId Int
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  department   Department @relation(fields: [departmentId], references: [id])
+}
+
+model PositionLevel {
+  id        Int      @id @default(autoincrement())
+  level     Int      @unique
+  name      String
+  nameTh    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model LeaveType {
+  id          Int          @id @default(autoincrement())
+  name        String
+  nameTh      String?
+  quota       Int
+  carryOver   Boolean      @default(false)
+  paidLeave   Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  leaveQuotas LeaveQuota[]
+}
+
+model Attendance {
+  id            Int              @id @default(autoincrement())
+  userId        Int
+  date          DateTime         @db.Date
+  clockIn       DateTime?
+  clockOut      DateTime?
+  status        AttendanceStatus @default(ABSENT)
+  lat           Float?
+  lng           Float?
+  address       String?
+  workHours     Float?           @default(0)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  clockInPhoto  String?
+  clockOutPhoto String?
+  user          User             @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date])
+}
+
+model LeaveRequest {
+  id          Int         @id @default(autoincrement())
+  userId      Int
+  type        String
+  typeTh      String?
+  startDate   DateTime
+  endDate     DateTime
+  days        Float
+  reason      String?
+  status      LeaveStatus @default(PENDING)
+  attachments String[]
+  approverId  Int?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  user        User        @relation(fields: [userId], references: [id])
+}
+
+model OTRequest {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  date       DateTime @db.Date
+  startTime  String
+  endTime    String
+  hours      Float
+  type       String
+  reason     String?
+  status     OTStatus @default(PENDING)
+  approverId Int?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id])
+}
+
+model Payroll {
+  id           Int         @id @default(autoincrement())
+  userId       Int
+  period       String
+  month        Int
+  year         Int
+  fileName     String
+  fileUrl      String
+  documentType PayrollType @default(PAYSLIP)
+  generatedAt  DateTime    @default(now())
+  createdAt    DateTime    @default(now())
+  user         User        @relation(fields: [userId], references: [id])
+}
+
+model PayrollRecord {
+  id           Int       @id @default(autoincrement())
+  userId       Int
+  period       String
+  baseSalary   Float
+  allowances   Float     @default(0)
+  deductions   Float     @default(0)
+  overtime     Float     @default(0)
+  bonus        Float     @default(0)
+  netSalary    Float
+  status       String    @default("Paid")
+  calculatedAt DateTime  @default(now())
+  paidAt       DateTime?
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  type      String
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  relatedId String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model News {
+  id        Int      @id @default(autoincrement())
+  title     String
+  titleTh   String?
+  content   String
+  date      DateTime @default(now())
+  type      String
+  pinned    Boolean  @default(false)
+  image     String?
+  author    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Probation {
+  id             Int       @id @default(autoincrement())
+  userId         Int
+  startDate      DateTime
+  endDate        DateTime
+  evaluationDate DateTime?
+  status         String
+  score          Int?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  user           User      @relation(fields: [userId], references: [id])
+}
+
+model Resignation {
+  id             Int      @id @default(autoincrement())
+  userId         Int
+  submitDate     DateTime @default(now())
+  lastWorkingDay DateTime
+  reason         String
+  status         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  user           User     @relation(fields: [userId], references: [id])
+}
+
+model Shift {
+  id         Int         @id @default(autoincrement())
+  name       String
+  nameTh     String?
+  startTime  String
+  endTime    String
+  breakStart String?
+  breakEnd   String?
+  workDays   Int[]
+  isDefault  Boolean     @default(false)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  timeGroups TimeGroup[]
+}
+
+model TimeGroup {
+  id          Int      @id @default(autoincrement())
+  name        String
+  nameTh      String?
+  description String?
+  shiftId     Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shift       Shift    @relation(fields: [shiftId], references: [id])
+  users       User[]
+}
+
+model OvertimeRule {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String?
+  type        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model RetroactivePolicy {
+  id                      Int      @id @default(autoincrement())
+  isFrequencyLimitEnabled Boolean  @default(true)
+  frequencyLimit          Int      @default(3)
+  isDaysLimitEnabled      Boolean  @default(true)
+  daysLimit               Int      @default(3)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+}
+
+model LeaveQuota {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  leaveTypeId Int
+  quota       Float     @default(0)
+  used        Float     @default(0)
+  remaining   Float     @default(0)
+  year        Int       @default(2025)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id])
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@unique([userId, leaveTypeId, year])
+}
+
+model Invitation {
+  id            Int       @id @default(autoincrement())
+  email         String
+  token         String    @unique
+  invitedBy     Int
+  status        String    @default("PENDING")
+  expiresAt     DateTime
+  acceptedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  invitedByUser User      @relation("Inviter", fields: [invitedBy], references: [id])
+
+  @@index([email])
+  @@index([token])
+}
+
+model CompanyLocation {
+  id        Int      @id @default(autoincrement())
+  name      String
+  nameTh    String?
+  address   String
+  lat       Float
+  lng       Float
+  radius    Float    @default(1000)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Company {
+  id                            Int      @id @default(autoincrement())
+  companyName                   String
+  currency                      String   @default("THB")
+  businessType                  String?
+  businessSize                  String?
+  taxPayerName                  String?
+  businessCode                  String?
+  taxIdNumber                   String?
+  fax                           String?
+  taxPayerContact               String?
+  branch                        String?
+  employerAccountSocialSecurity String?
+  branchOrderSocialSecurity     String?
+  createdAt                     DateTime @default(now())
+  updatedAt                     DateTime @updatedAt
+  faceVerificationEnabled       Boolean  @default(true)
+  timezone                      String   @default("Asia/Bangkok")
+  workEndTime                   String   @default("18:00")
+  workStartTime                 String   @default("09:00")
+}
+
+model Appointment {
+  id                     Int                      @id @default(autoincrement())
+  title                  String
+  titleTh                String?
+  description            String?
+  location               String?
+  startDate              DateTime
+  endDate                DateTime
+  createdBy              Int
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime
+  User                   User                     @relation(fields: [createdBy], references: [id])
+  AppointmentParticipant AppointmentParticipant[]
+
+  @@index([createdBy])
+  @@index([startDate])
+}
+
+model AppointmentParticipant {
+  id            Int         @id @default(autoincrement())
+  appointmentId Int
+  userId        Int
+  status        String      @default("PENDING")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime
+  Appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  User          User        @relation(fields: [userId], references: [id])
+
+  @@unique([appointmentId, userId])
+  @@index([userId])
 }
 
 enum LeaveStatus {
@@ -38,369 +404,4 @@ enum PayrollType {
   PAYSLIP
   TAX
   BONUS
-}
-
-model User {
-  id            Int       @id @default(autoincrement())
-  employeeId    String    @unique // e.g., EMP-001
-  email         String    @unique
-  password      String
-  firstName     String
-  lastName      String
-  firstNameTh   String?
-  lastNameTh    String?
-  role          Role      @default(EMPLOYEE)
-  
-  // Legacy String fields for backward compat
-  department    String?
-  position      String?
-  
-  // New Relation IDs (Optional for now)
-  departmentId  Int?
-  departmentRef Department? @relation(fields: [departmentId], references: [id])
-  positionId    Int?
-  
-  startDate     DateTime  @default(now())
-  profileImage  String?
-  phone         String?
-  baseSalary    Float     @default(0)
-  
-  // Relations
-  attendance    Attendance[]
-  leaveRequests LeaveRequest[]
-  otRequests    OTRequest[]
-  payrolls      Payroll[]
-  payrollRecords PayrollRecord[]
-  notifications Notification[]
-  probations    Probation[]
-  resignations  Resignation[]
-  leaveQuotas   LeaveQuota[]
-  
-  // Manager self-relation
-  managerId     Int?
-  manager       User?     @relation("ManagerToEmployee", fields: [managerId], references: [id])
-  subordinates  User[]    @relation("ManagerToEmployee")
-  managedDepartments Department[] @relation("DepartmentManager")
-
-  // Time Group
-  timeGroupId   Int?
-  timeGroup     TimeGroup? @relation(fields: [timeGroupId], references: [id])
-
-  // Invitations
-  sentInvitations Invitation[] @relation("Inviter")
-  
-  // Appointments (Removed)
-
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-}
-
-model Department {
-  id            Int       @id @default(autoincrement())
-  name          String
-  nameTh        String?
-  managerId     Int?
-  manager       User?     @relation("DepartmentManager", fields: [managerId], references: [id])
-  users         User[]
-  positions     Position[]
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-}
-
-model Position {
-  id            Int       @id @default(autoincrement())
-  name          String
-  nameTh        String?
-  level         Int       @default(1)
-  departmentId  Int
-  department    Department @relation(fields: [departmentId], references: [id])
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-}
-
-model PositionLevel {
-  id        Int      @id @default(autoincrement())
-  level     Int      @unique
-  name      String
-  nameTh    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model LeaveType {
-  id            Int       @id @default(autoincrement())
-  name          String
-  nameTh        String?
-  quota         Int
-  carryOver     Boolean   @default(false)
-  paidLeave     Boolean   @default(true)
-  createdAt     DateTime  @default(now())
-  leaveQuotas   LeaveQuota[]
-}
-
-model Attendance {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  user      User     @relation(fields: [userId], references: [id])
-  date      DateTime @db.Date 
-  clockIn   DateTime?
-  clockOut  DateTime?
-  status    AttendanceStatus @default(ABSENT)
-  
-  lat       Float?
-  lng       Float?
-  address   String?
-  
-  clockInPhoto  String?  // Photo taken during face verification for clock in
-  clockOutPhoto String?  // Photo taken during face verification for clock out
-  
-  workHours Float?   @default(0)
-  
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([userId, date])
-}
-
-model LeaveRequest {
-  id          Int         @id @default(autoincrement())
-  userId      Int
-  user        User        @relation(fields: [userId], references: [id])
-  type        String      // Sick Leave, Annual Leave, etc.
-  typeTh      String?
-  startDate   DateTime
-  endDate     DateTime
-  days        Float
-  reason      String?
-  status      LeaveStatus @default(PENDING)
-  attachments String[]    // Array of URLs
-  
-  approverId  Int?        // ID of who approved/rejected
-  
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
-}
-
-model OTRequest {
-  id          Int      @id @default(autoincrement())
-  userId      Int
-  user        User     @relation(fields: [userId], references: [id])
-  date        DateTime @db.Date
-  startTime   String   // "18:00"
-  endTime     String   // "21:00"
-  hours       Float
-  type        String   // Weekday, Weekend
-  reason      String?
-  status      OTStatus @default(PENDING)
-  
-  approverId  Int?
-
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
-
-model Payroll {
-  id           Int         @id @default(autoincrement())
-  userId       Int
-  user         User        @relation(fields: [userId], references: [id])
-  period       String      // "JAN-25"
-  month        Int
-  year         Int
-  fileName     String
-  fileUrl      String
-  documentType PayrollType @default(PAYSLIP)
-  
-  generatedAt  DateTime    @default(now())
-  createdAt    DateTime    @default(now())
-}
-
-model PayrollRecord {
-  id           Int         @id @default(autoincrement())
-  userId       Int
-  user         User        @relation(fields: [userId], references: [id])
-  period       String      // "2024-01"
-  baseSalary   Float
-  allowances   Float       @default(0)
-  deductions   Float       @default(0)
-  overtime     Float       @default(0)
-  bonus        Float       @default(0)
-  netSalary    Float
-  status       String      @default("Paid")
-  calculatedAt DateTime    @default(now())
-  paidAt       DateTime?
-  createdAt    DateTime    @default(now())
-}
-
-model Notification {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  user      User     @relation(fields: [userId], references: [id])
-  type      String   // leave, approval, ot, announcement
-  title     String
-  message   String
-  read      Boolean  @default(false)
-  relatedId String?  
-  createdAt DateTime @default(now())
-}
-
-model News {
-  id        Int      @id @default(autoincrement())
-  title     String
-  titleTh   String?
-  content   String
-  date      DateTime @default(now())
-  type      String   // General, Important
-  pinned    Boolean  @default(false)
-  image     String?
-  author    String?
-  
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model Probation {
-  id            Int       @id @default(autoincrement())
-  userId        Int
-  user          User      @relation(fields: [userId], references: [id])
-  startDate     DateTime
-  endDate       DateTime
-  evaluationDate DateTime?
-  status        String    // In Progress, Passed, Failed
-  score         Int?
-  notes         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-}
-
-model Resignation {
-  id            Int       @id @default(autoincrement())
-  userId        Int
-  user          User      @relation(fields: [userId], references: [id])
-  submitDate    DateTime  @default(now())
-  lastWorkingDay DateTime
-  reason        String
-  status        String    // Pending, Approved, Completed
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-}
-
-model Shift {
-  id          Int      @id @default(autoincrement())
-  name        String
-  nameTh      String?
-  startTime   String
-  endTime     String
-  breakStart  String?
-  breakEnd    String?
-  workDays    Int[]    // [1, 2, 3, 4, 5]
-  isDefault   Boolean  @default(false)
-  timeGroups  TimeGroup[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
-
-model TimeGroup {
-  id          Int      @id @default(autoincrement())
-  name        String
-  nameTh      String?
-  description String?
-  shiftId     Int
-  shift       Shift    @relation(fields: [shiftId], references: [id])
-  users       User[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
-
-model OvertimeRule {
-  id          Int      @id @default(autoincrement())
-  title       String
-  description String?
-  type        String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
-
-model RetroactivePolicy {
-  id                   Int      @id @default(autoincrement())
-  isFrequencyLimitEnabled Boolean @default(true)
-  frequencyLimit       Int      @default(3) // times per month
-  isDaysLimitEnabled   Boolean  @default(true)
-  daysLimit            Int      @default(3) // days back
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
-}
-
-model LeaveQuota {
-  id          Int       @id @default(autoincrement())
-  userId      Int
-  user        User      @relation(fields: [userId], references: [id])
-  leaveTypeId Int
-  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id])
-  
-  quota       Float     @default(0) // Override default quota if needed, or act as the total assigned
-  used        Float     @default(0)
-  remaining   Float     @default(0) // Cached remaining value for easier lookup?
-  
-  year        Int       @default(2025)
-
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@unique([userId, leaveTypeId, year])
-}
-
-model Invitation {
-  id          Int       @id @default(autoincrement())
-  email       String
-  token       String    @unique
-  invitedBy   Int       // User ID who sent the invitation
-  invitedByUser User?   @relation("Inviter", fields: [invitedBy], references: [id])
-  status      String    @default("PENDING") // PENDING, ACCEPTED, EXPIRED
-  expiresAt   DateTime
-  acceptedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@index([email])
-  @@index([token])
-}
-
-
-
-model CompanyLocation {
-  id          Int       @id @default(autoincrement())
-  name        String
-  nameTh      String?
-  address     String
-  lat         Float     // Latitude
-  lng         Float     // Longitude
-  radius      Float     @default(1000) // Radius in meters (default 1km)
-  isActive    Boolean   @default(true)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-}
-
-model Company {
-  id                              Int       @id @default(autoincrement())
-  companyName                     String
-  currency                        String    @default("THB")
-  businessType                    String?
-  businessSize                    String?
-  taxPayerName                    String?
-  businessCode                    String?
-  taxIdNumber                     String?
-  fax                             String?
-  taxPayerContact                 String?
-  branch                          String?
-  employerAccountSocialSecurity   String?
-  branchOrderSocialSecurity       String?
-  
-  // App Config
-  workStartTime                   String    @default("09:00")
-  workEndTime                     String    @default("18:00")
-  timezone                        String    @default("Asia/Bangkok")
-  faceVerificationEnabled         Boolean   @default(true)
-  
-  createdAt                       DateTime  @default(now())
-  updatedAt                       DateTime  @updatedAt
 }

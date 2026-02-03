@@ -8,8 +8,8 @@ const router = Router();
 router.post('/', authenticate, otController.submitOT);
 router.get('/my', authenticate, otController.getMyOTs);
 
-// HR/Manager routes
-router.get('/all', authenticate, authorize('HR_ADMIN', 'MANAGER'), otController.getAllOTs);
-router.put('/:id/status', authenticate, authorize('HR_ADMIN', 'MANAGER'), otController.updateStatus);
+// HR/Manager/CEO routes
+router.get('/all', authenticate, authorize('HR_ADMIN', 'MANAGER', 'CEO'), otController.getAllOTs);
+router.put('/:id/status', authenticate, authorize('HR_ADMIN', 'MANAGER', 'CEO'), otController.updateStatus);
 
 export default router;

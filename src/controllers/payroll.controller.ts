@@ -84,7 +84,7 @@ export const getAllPayrolls = async (req: AuthRequest, res: Response) => {
 export const downloadPayroll = async (req: AuthRequest, res: Response) => {
     try {
         const id = parseInt(req.params.id);
-        
+
         // Use authenticated user from middleware (req.user)
         // Support token from query parameter only as fallback for mobile app
         let user = req.user;
@@ -104,12 +104,12 @@ export const downloadPayroll = async (req: AuthRequest, res: Response) => {
                 return res.status(401).json({ message: 'Invalid token' });
             }
         }
-        
+
         // If no user from middleware and no valid token in query, return error
         if (!user) {
             return res.status(401).json({ message: 'Authentication required' });
         }
-        
+
         const payroll = await prisma.payroll.findUnique({
             where: { id }
         });
@@ -118,14 +118,14 @@ export const downloadPayroll = async (req: AuthRequest, res: Response) => {
             return res.status(404).json({ message: 'Payroll not found' });
         }
 
-        // Check if user has permission (own payroll or HR_ADMIN)
-        if (payroll.userId !== user.id && user.role !== 'HR_ADMIN') {
+        // Check if user has permission (own payroll or HR_ADMIN/CEO)
+        if (payroll.userId !== user.id && user.role !== 'HR_ADMIN' && user.role !== 'CEO') {
             return res.status(403).json({ message: 'Access denied' });
         }
 
         const path = require('path');
         const fs = require('fs');
-        
+
         // Handle both absolute and relative paths
         let filePath: string;
         if (payroll.fileUrl.startsWith('/uploads/')) {
@@ -146,7 +146,7 @@ export const downloadPayroll = async (req: AuthRequest, res: Response) => {
         res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(payroll.fileName)}"`);
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Credentials', 'true');
-        
+
         res.download(filePath, payroll.fileName);
     } catch (error: any) {
         logger.error('Download payroll error:', {
@@ -165,8 +165,8 @@ export const downloadPayroll = async (req: AuthRequest, res: Response) => {
 export const deletePayroll = async (req: AuthRequest, res: Response) => {
     const id = parseInt(req.params.id);
     try {
-        // Only HR_ADMIN can delete payrolls
-        if (req.user.role !== 'HR_ADMIN') {
+        // Only HR_ADMIN or CEO can delete payrolls
+        if (req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
             return res.status(403).json({ message: 'Forbidden' });
         }
 
@@ -187,7 +187,7 @@ export const deletePayroll = async (req: AuthRequest, res: Response) => {
                 } else {
                     filePath = path.join(__dirname, '../../uploads/documents', payroll.fileUrl);
                 }
-                
+
                 if (fs.existsSync(filePath)) {
                     fs.unlinkSync(filePath);
                 }
@@ -244,8 +244,8 @@ export const deletePayroll = async (req: AuthRequest, res: Response) => {
 export const sendPayslip = async (req: AuthRequest, res: Response) => {
     const id = parseInt(req.params.id);
     try {
-        // Only HR_ADMIN can send payslips
-        if (req.user.role !== 'HR_ADMIN') {
+        // Only HR_ADMIN or CEO can send payslips
+        if (req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
             return res.status(403).json({ message: 'Forbidden' });
         }
 
@@ -302,7 +302,7 @@ export const sendPayslip = async (req: AuthRequest, res: Response) => {
                     relatedId: id.toString()
                 }
             });
-            logger.info('Notification created successfully', { 
+            logger.info('Notification created successfully', {
                 notificationId: notification.id,
                 userId: payroll.userId,
                 payrollId: id
@@ -316,10 +316,10 @@ export const sendPayslip = async (req: AuthRequest, res: Response) => {
             // Continue even if notification creation fails
         }
 
-        logger.info('Payslip sent successfully', { 
-            payrollId: id, 
+        logger.info('Payslip sent successfully', {
+            payrollId: id,
             userId: payroll.userId,
-            sentBy: req.user.id 
+            sentBy: req.user.id
         });
 
         res.json({
@@ -343,8 +343,8 @@ export const sendPayslip = async (req: AuthRequest, res: Response) => {
 // Send bulk payslips
 export const sendBulkPayslips = async (req: AuthRequest, res: Response) => {
     try {
-        // Only HR_ADMIN can send payslips
-        if (req.user.role !== 'HR_ADMIN') {
+        // Only HR_ADMIN or CEO can send payslips
+        if (req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
             return res.status(403).json({ message: 'Forbidden' });
         }
 
@@ -407,7 +407,7 @@ export const sendBulkPayslips = async (req: AuthRequest, res: Response) => {
                             relatedId: payslipId.toString()
                         }
                     });
-                    logger.info('Bulk notification created successfully', { 
+                    logger.info('Bulk notification created successfully', {
                         notificationId: notification.id,
                         userId: payroll.userId,
                         payslipId: Number(payslipId)
@@ -485,7 +485,7 @@ export const generatePayslip = async (req: AuthRequest, res: Response) => {
         }
 
         // Check permission
-        if (record.userId !== req.user.id && req.user.role !== 'HR_ADMIN') {
+        if (record.userId !== req.user.id && req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
             return res.status(403).json({ message: 'Access denied' });
         }
 
@@ -496,11 +496,11 @@ export const generatePayslip = async (req: AuthRequest, res: Response) => {
         const periodParts = record.period.split('-');
         let month = new Date().getMonth() + 1;
         let year = new Date().getFullYear();
-        
+
         if (periodParts.length >= 2) {
             const firstPart = parseInt(periodParts[0]);
             const secondPart = parseInt(periodParts[1]);
-            
+
             // If first part is 4 digits, it's year
             if (firstPart > 1000) {
                 year = firstPart;
@@ -515,8 +515,8 @@ export const generatePayslip = async (req: AuthRequest, res: Response) => {
         // Prepare data for PDF
         const payslipData = {
             employeeName: `${record.user.firstName} ${record.user.lastName}`,
-            employeeNameTh: record.user.firstNameTh && record.user.lastNameTh 
-                ? `${record.user.firstNameTh} ${record.user.lastNameTh}` 
+            employeeNameTh: record.user.firstNameTh && record.user.lastNameTh
+                ? `${record.user.firstNameTh} ${record.user.lastNameTh}`
                 : '',
             employeeId: record.user.employeeId || `user-${record.userId}`,
             department: record.user.department || undefined,
@@ -591,8 +591,8 @@ export const generateBulkPayslips = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ message: 'Record IDs array is required' });
         }
 
-        if (req.user.role !== 'HR_ADMIN') {
-            return res.status(403).json({ message: 'Only HR_ADMIN can generate bulk payslips' });
+        if (req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
+            return res.status(403).json({ message: 'Only HR_ADMIN or CEO can generate bulk payslips' });
         }
 
         const results = [];
@@ -635,11 +635,11 @@ export const generateBulkPayslips = async (req: AuthRequest, res: Response) => {
                 const periodParts = record.period.split('-');
                 let month = new Date().getMonth() + 1;
                 let year = new Date().getFullYear();
-                
+
                 if (periodParts.length >= 2) {
                     const firstPart = parseInt(periodParts[0]);
                     const secondPart = parseInt(periodParts[1]);
-                    
+
                     if (firstPart > 1000) {
                         year = firstPart;
                         month = secondPart || month;
@@ -652,8 +652,8 @@ export const generateBulkPayslips = async (req: AuthRequest, res: Response) => {
                 // Prepare data
                 const payslipData = {
                     employeeName: `${record.user.firstName} ${record.user.lastName}`,
-                    employeeNameTh: record.user.firstNameTh && record.user.lastNameTh 
-                        ? `${record.user.firstNameTh} ${record.user.lastNameTh}` 
+                    employeeNameTh: record.user.firstNameTh && record.user.lastNameTh
+                        ? `${record.user.firstNameTh} ${record.user.lastNameTh}`
                         : '',
                     employeeId: record.user.employeeId || `user-${record.userId}`,
                     department: record.user.department || undefined,

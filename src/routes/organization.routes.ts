@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { getOrganization, updateOrganization } from '../controllers/organization.controller';
-import { authenticate } from '../middlewares/auth.middleware';
+import { authenticate, authorize } from '../middlewares/auth.middleware';
 
 const router = Router();
 
@@ -8,7 +8,6 @@ const router = Router();
 router.get('/', getOrganization);
 
 // Update organization settings (requires authentication and admin role)
-router.put('/', authenticate, updateOrganization);
+router.put('/', authenticate, authorize('HR_ADMIN', 'CEO'), updateOrganization);
 
 export default router;
-

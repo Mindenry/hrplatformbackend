@@ -8,7 +8,7 @@ const router = Router();
 router.get('/config', companyController.getCompanyConfig);
 
 // Update company config (requires HR_ADMIN)
-router.put('/config', authenticate, authorize('HR_ADMIN'), companyController.updateCompanyConfig);
+router.put('/config', authenticate, authorize('HR_ADMIN', 'CEO'), companyController.updateCompanyConfig);
 
 export default router;
 

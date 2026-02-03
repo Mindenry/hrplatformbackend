@@ -131,6 +131,7 @@ async function main() {
     // 5. Create Users (Realistic Data)
     console.log('Creating Users...');
     const employees = [
+        { empId: 'EMP-CEO', first: 'Tanakorn', last: 'Pracharat', firstTh: 'ธนากร', lastTh: 'ประชารัฐ', email: 'ceo@takohr.com', role: 'CEO', dept: 'Human Resources', pos: 'HR Manager', phone: '081-CEO-0000', salary: 250000 },
         { empId: 'EMP-000', first: 'Admin', last: 'User', firstTh: 'แอดมิน', lastTh: 'ผู้ดูแลระบบ', email: 'admin@takohr.com', role: 'HR_ADMIN', dept: 'Human Resources', pos: 'HR Manager', phone: '081-000-0000', salary: 100000 },
         { empId: 'EMP-001', first: 'Somsak', last: 'Jaidee', firstTh: 'สมศักดิ์', lastTh: 'ใจดี', email: 'somsak@takohr.com', role: 'HR_ADMIN', dept: 'Human Resources', pos: 'HR Manager', phone: '081-111-1234', salary: 85000 },
         { empId: 'EMP-002', first: 'Malee', last: 'Rakthai', firstTh: 'มาลี', lastTh: 'รักไทย', email: 'malee@takohr.com', role: 'MANAGER', dept: 'Engineering', pos: 'Engineering Manager', phone: '089-222-3456', salary: 120000 },

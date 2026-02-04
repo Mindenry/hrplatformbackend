@@ -33,7 +33,7 @@ model User {
   phone                  String?
   baseSalary             Float                    @default(0)
   managerId              Int?
-  timeGroupId            Int?
+  // timeGroupId            Int?
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
   Appointment            Appointment[]
@@ -52,7 +52,32 @@ model User {
   departmentRef          Department?              @relation(fields: [departmentId], references: [id])
   manager                User?                    @relation("ManagerToEmployee", fields: [managerId], references: [id])
   subordinates           User[]                   @relation("ManagerToEmployee")
-  timeGroup              TimeGroup?               @relation(fields: [timeGroupId], references: [id])
+  // timeGroup              TimeGroup?               @relation(fields: [timeGroupId], references: [id])
+  // New relations for enhanced features
+  assetAssignments       AssetAssignment[]
+  // tickets                Ticket[]
+  reviewsReceived        PerformanceReview[]      @relation("ReviewTarget")
+  reviewsGiven           PerformanceReview[]      @relation("Reviewer")
+  questProgress          QuestProgress[]
+  badges                 UserBadge[]
+  documents              EmployeeDocument[]
+  contracts              EmploymentContract[]
+  // shiftAssignments       ShiftAssignment[]
+  // swapRequestsMade       ShiftSwapRequest[]       @relation("SwapRequester")
+  // swapRequestsReceived   ShiftSwapRequest[]       @relation("SwapTarget")
+  // Bank and personal info for payroll export
+  bankAccountNo          String?
+  bankName               String?
+  citizenId              String?
+  address                String?
+  shiftAssignments       ShiftAssignment[]
+  swapRequestsMade       ShiftSwapRequest[]       @relation("SwapRequester")
+  swapRequestsReceived   ShiftSwapRequest[]       @relation("SwapTarget")
+  ticketsRequested       Ticket[]                 @relation("TicketRequester")
+  ticketsAssigned        Ticket[]                 @relation("TicketAssignee")
+  ticketComments         TicketComment[]
+  expenses               Expense[]
+  documentRequests       DocumentRequest[]
 }
 
 model Department {
@@ -234,32 +259,7 @@ model Resignation {
   user           User     @relation(fields: [userId], references: [id])
 }
 
-model Shift {
-  id         Int         @id @default(autoincrement())
-  name       String
-  nameTh     String?
-  startTime  String
-  endTime    String
-  breakStart String?
-  breakEnd   String?
-  workDays   Int[]
-  isDefault  Boolean     @default(false)
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  timeGroups TimeGroup[]
-}
 
-model TimeGroup {
-  id          Int      @id @default(autoincrement())
-  name        String
-  nameTh      String?
-  description String?
-  shiftId     Int
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  shift       Shift    @relation(fields: [shiftId], references: [id])
-  users       User[]
-}
 
 model OvertimeRule {
   id          Int      @id @default(autoincrement())
@@ -404,4 +404,305 @@ enum PayrollType {
   PAYSLIP
   TAX
   BONUS
+}
+
+// ============================================
+// NEW MODELS FOR ENHANCED HR FEATURES
+// ============================================
+
+// Shift Management System
+model Shift {
+  id          Int       @id @default(autoincrement())
+  name        String
+  startTime   String
+  endTime     String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  shiftAssignments ShiftAssignment[]
+}
+
+model ShiftAssignment {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  shiftId     Int
+  date        DateTime  @db.Date
+  status      String    @default("ASSIGNED") // ASSIGNED, WORKED, ABSENT
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id])
+  shift       Shift     @relation(fields: [shiftId], references: [id])
+  
+  @@unique([userId, date])
+}
+
+model ShiftSwapRequest {
+  id          Int       @id @default(autoincrement())
+  requesterId Int
+  targetId    Int?      // Optional, can be open swap
+  shiftId     Int       // The shift to be swapped
+  targetShiftId Int?    // The shift aiming to get (if specific)
+  date        DateTime  @db.Date
+  reason      String?
+  status      String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  requester   User      @relation("SwapRequester", fields: [requesterId], references: [id])
+  target      User?     @relation("SwapTarget", fields: [targetId], references: [id])
+}
+
+// Asset Management System
+model Asset {
+  id          Int               @id @default(autoincrement())
+  name        String
+  code        String            @unique
+  category    String            // LAPTOP, KEY, PHONE, VEHICLE, OTHER
+  description String?
+  serialNo    String?
+  qrCode      String?
+  purchaseDate DateTime?
+  purchasePrice Float?
+  status      String            @default("AVAILABLE") // AVAILABLE, ASSIGNED, MAINTENANCE, RETIRED
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  assignments AssetAssignment[]
+}
+
+model AssetAssignment {
+  id         Int       @id @default(autoincrement())
+  assetId    Int
+  userId     Int
+  assignedAt DateTime  @default(now())
+  returnedAt DateTime?
+  notes      String?
+  condition  String?   // GOOD, FAIR, POOR
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  asset      Asset     @relation(fields: [assetId], references: [id])
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@index([assetId])
+  @@index([userId])
+}
+
+// Helpdesk Ticketing System
+model Ticket {
+  id          Int       @id @default(autoincrement())
+  title       String
+  description String
+  status      String    @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED, CLOSED
+  priority    String    @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  category    String    // IT, HR, GENERAL
+  requesterId Int
+  assigneeId  Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  requester   User      @relation("TicketRequester", fields: [requesterId], references: [id])
+  assignee    User?     @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  comments    TicketComment[]
+}
+
+model TicketComment {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  userId    Int
+  message   String
+  createdAt DateTime @default(now())
+  ticket    Ticket   @relation(fields: [ticketId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+
+// Performance & 360 Feedback System
+model PerformanceReview {
+  id          Int       @id @default(autoincrement())
+  userId      Int
+  reviewerId  Int
+  period      String    // "2026-Q1", "2026-H1", "2026-ANNUAL"
+  type        String    // PROBATION, QUARTERLY, ANNUAL, 360_FEEDBACK
+  score       Float?
+  feedback    String?
+  strengths   String?
+  improvements String?
+  status      String    @default("PENDING") // PENDING, SUBMITTED, REVIEWED, ACKNOWLEDGED
+  submittedAt DateTime?
+  reviewedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation("ReviewTarget", fields: [userId], references: [id])
+  reviewer    User      @relation("Reviewer", fields: [reviewerId], references: [id])
+
+  @@index([userId])
+  @@index([reviewerId])
+  @@index([period])
+}
+
+// Gamification - Quest & Training System
+model Quest {
+  id          Int             @id @default(autoincrement())
+  title       String
+  titleTh     String?
+  description String?
+  descriptionTh String?
+  type        String          @default("ONBOARDING") // ONBOARDING, TRAINING, CHALLENGE
+  points      Int             @default(100)
+  badgeId     Int?
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  steps       QuestStep[]
+  progress    QuestProgress[]
+}
+
+model QuestStep {
+  id          Int      @id @default(autoincrement())
+  questId     Int
+  orderIndex  Int
+  title       String
+  titleTh     String?
+  description String?
+  action      String   // WATCH_VIDEO, UPLOAD_PHOTO, READ_DOCUMENT, COMPLETE_PROFILE, CLOCK_IN
+  targetUrl   String?
+  points      Int      @default(10)
+  createdAt   DateTime @default(now())
+  quest       Quest    @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@index([questId])
+}
+
+model QuestProgress {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  questId     Int
+  stepId      Int
+  completedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+  quest       Quest    @relation(fields: [questId], references: [id])
+
+  @@unique([userId, questId, stepId])
+  @@index([userId])
+}
+
+model Badge {
+  id          Int         @id @default(autoincrement())
+  name        String
+  nameTh      String?
+  icon        String      // URL to badge icon
+  description String?
+  descriptionTh String?
+  type        String      @default("QUEST") // QUEST, ACHIEVEMENT, SPECIAL
+  createdAt   DateTime    @default(now())
+  userBadges  UserBadge[]
+}
+
+model UserBadge {
+  id       Int      @id @default(autoincrement())
+  userId   Int
+  badgeId  Int
+  earnedAt DateTime @default(now())
+  user     User     @relation(fields: [userId], references: [id])
+  badge    Badge    @relation(fields: [badgeId], references: [id])
+
+  @@unique([userId, badgeId])
+  @@index([userId])
+}
+
+// OCR Document Storage
+model EmployeeDocument {
+  id           Int       @id @default(autoincrement())
+  userId       Int?
+  documentType String    // ID_CARD, PASSPORT, DRIVING_LICENSE
+  documentNo   String?
+  firstName    String?
+  lastName     String?
+  firstNameTh  String?
+  lastNameTh   String?
+  dateOfBirth  DateTime?
+  address      String?
+  issueDate    DateTime?
+  expiryDate   DateTime?
+  photoUrl     String?
+  documentUrl  String?
+  rawOcrData   Json?
+  isVerified   Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  user         User?     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([documentNo])
+}
+
+
+// E-Signature Employment Contract
+model EmploymentContract {
+  id            Int       @id @default(autoincrement())
+  userId        Int
+  contractNo    String    @unique
+  templateName  String?
+  pdfUrl        String
+  signatureUrl  String?
+  signedAt      DateTime?
+  status        String    @default("PENDING") // PENDING, SIGNED, EXPIRED, CANCELLED
+  effectiveDate DateTime?
+  expiryDate    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([contractNo])
+}
+
+// Expense / Petty Cash System
+model Expense {
+  id          Int            @id @default(autoincrement())
+  userId      Int
+  amount      Float
+  date        DateTime       @default(now())
+  category    String         // TRAVEL, FOOD, OFFICE_SUPPLIES, OTHER
+  description String?
+  receiptUrl  String?        // URL to the uploaded receipt image
+  status      ExpenseStatus  @default(PENDING)
+  rejectionReason String?
+  approverId  Int?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  user        User           @relation(fields: [userId], references: [id])
+  
+  @@index([userId])
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+// Document Request System
+model DocumentRequest {
+  id          Int            @id @default(autoincrement())
+  userId      Int
+  type        DocumentType
+  language    String         @default("TH") // TH, EN
+  reason      String?        // VISA, LOAN, CREDIT_CARD, OTHER
+  status      RequestStatus  @default(PENDING)
+  generatedPdfUrl String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  user        User           @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+enum DocumentType {
+  SALARY_CERTIFICATE
+  EMPLOYMENT_CERTIFICATE
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
 }

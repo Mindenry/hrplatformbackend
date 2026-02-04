@@ -15,4 +15,8 @@ router.post('/:id/send', authenticate, authorize('HR_ADMIN', 'CEO'), payrollCont
 router.get('/:id/download', authenticate, payrollController.downloadPayroll);
 router.delete('/:id', authenticate, authorize('HR_ADMIN', 'CEO'), payrollController.deletePayroll);
 
+// Bank export routes
+router.get('/export/bank', authenticate, authorize('HR_ADMIN', 'CEO'), payrollController.exportBankFile);
+router.get('/export/pnd', authenticate, authorize('HR_ADMIN', 'CEO'), payrollController.exportPND);
+
 export default router;

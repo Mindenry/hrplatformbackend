@@ -506,7 +506,8 @@ async function main() {
             workStartTime: '09:00',
             workEndTime: '18:00',
             timezone: 'Asia/Bangkok',
-            faceVerificationEnabled: true,
+            // 默认关闭人脸识别，采用「GPS + 自拍」被动验证模式
+            faceVerificationEnabled: false,
             businessType: 'Technology',
             businessSize: 'Medium',
             taxPayerName: 'TakoHR Co., Ltd.',

@@ -2,6 +2,8 @@ import { Response } from 'express';
 import prisma from '../utils/prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import logger from '../utils/logger';
+import fs from 'fs';
+import path from 'path';
 
 export const getUsers = async (req: AuthRequest, res: Response) => {
     try {
@@ -260,6 +262,212 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
         });
         res.status(500).json({
             message: 'Error deleting user',
+            code: 'SERVER_ERROR'
+        });
+    }
+};
+
+export const importUsersFromCsv = async (req: AuthRequest, res: Response) => {
+    const file = (req as any).file as Express.Multer.File | undefined;
+
+    if (!file) {
+        return res.status(400).json({
+            message: 'No file uploaded',
+            code: 'FILE_REQUIRED'
+        });
+    }
+
+    try {
+        const filePath = file.path;
+
+        if (!fs.existsSync(filePath)) {
+            return res.status(400).json({
+                message: 'Uploaded file not found',
+                code: 'FILE_NOT_FOUND'
+            });
+        }
+
+        const content = fs.readFileSync(filePath, 'utf8');
+        const lines = content
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(l => l.length > 0);
+
+        if (lines.length <= 1) {
+            return res.status(400).json({
+                message: 'CSV file is empty',
+                code: 'EMPTY_FILE'
+            });
+        }
+
+        const header = lines[0].split(',').map(h => h.trim().toLowerCase());
+
+        const getIndex = (key: string) => header.indexOf(key.toLowerCase());
+
+        const idxEmployeeId = getIndex('employeeid');
+        const idxEmail = getIndex('email');
+        const idxFirstName = getIndex('firstname');
+        const idxLastName = getIndex('lastname');
+        const idxFirstNameTh = getIndex('firstnameth');
+        const idxLastNameTh = getIndex('lastnameth');
+        const idxPhone = getIndex('phone');
+        const idxDepartment = getIndex('department');
+        const idxPosition = getIndex('position');
+        const idxStartDate = getIndex('startdate');
+        const idxBaseSalary = getIndex('basesalary');
+
+        if (idxEmployeeId === -1 || idxEmail === -1 || idxFirstName === -1 || idxLastName === -1) {
+            return res.status(400).json({
+                message: 'CSV must contain at least employeeId, email, firstName, lastName columns',
+                code: 'INVALID_HEADER'
+            });
+        }
+
+        const bcrypt = require('bcryptjs');
+
+        const created: any[] = [];
+        const skipped: any[] = [];
+        const errors: any[] = [];
+
+        // Start a transaction to ensure consistency
+        await prisma.$transaction(async (tx) => {
+            for (let i = 1; i < lines.length; i++) {
+                const rawLine = lines[i];
+                if (!rawLine) continue;
+
+                try {
+                    const cols = rawLine.split(',').map(c => c.trim());
+
+                    const employeeId = cols[idxEmployeeId];
+                    const email = cols[idxEmail];
+                    const firstName = cols[idxFirstName];
+                    const lastName = cols[idxLastName];
+                    const firstNameTh = idxFirstNameTh !== -1 ? cols[idxFirstNameTh] || null : null;
+                    const lastNameTh = idxLastNameTh !== -1 ? cols[idxLastNameTh] || null : null;
+                    const phone = idxPhone !== -1 ? cols[idxPhone] || null : null;
+                    const department = idxDepartment !== -1 ? cols[idxDepartment] || null : null;
+                    const position = idxPosition !== -1 ? cols[idxPosition] || null : null;
+                    const startDateRaw = idxStartDate !== -1 ? cols[idxStartDate] || null : null;
+                    const baseSalaryRaw = idxBaseSalary !== -1 ? cols[idxBaseSalary] || null : null;
+
+                    if (!employeeId || !email || !firstName) {
+                        skipped.push({
+                            line: i + 1,
+                            reason: 'Missing required fields'
+                        });
+                        continue;
+                    }
+
+                    const existing = await tx.user.findFirst({
+                        where: {
+                            OR: [
+                                { email },
+                                { employeeId }
+                            ]
+                        },
+                        select: { id: true }
+                    });
+
+                    if (existing) {
+                        skipped.push({
+                            line: i + 1,
+                            reason: 'Email or employeeId already exists',
+                            email,
+                            employeeId
+                        });
+                        continue;
+                    }
+
+                    const hashedPassword = await bcrypt.hash('password123', 10);
+
+                    let startDate: Date | undefined = undefined;
+                    if (startDateRaw) {
+                        const parsed = new Date(startDateRaw);
+                        if (!isNaN(parsed.getTime())) {
+                            startDate = parsed;
+                        }
+                    }
+
+                    const baseSalary = baseSalaryRaw ? Number(baseSalaryRaw) : 0;
+
+                    const user = await tx.user.create({
+                        data: {
+                            employeeId,
+                            email,
+                            password: hashedPassword,
+                            firstName,
+                            lastName,
+                            firstNameTh: firstNameTh || undefined,
+                            lastNameTh: lastNameTh || undefined,
+                            phone: phone || undefined,
+                            department: department || undefined,
+                            position: position || undefined,
+                            startDate: startDate || new Date(),
+                            baseSalary: isNaN(baseSalary) ? 0 : baseSalary,
+                            role: 'EMPLOYEE'
+                        },
+                        select: {
+                            id: true,
+                            employeeId: true,
+                            email: true,
+                            firstName: true,
+                            lastName: true,
+                            firstNameTh: true,
+                            lastNameTh: true,
+                            department: true,
+                            position: true,
+                            startDate: true,
+                            phone: true,
+                            baseSalary: true
+                        }
+                    });
+
+                    created.push(user);
+                } catch (err: any) {
+                    logger.error('Error importing user from CSV line', {
+                        error: err.message,
+                        stack: err.stack,
+                        line: i + 1
+                    });
+                    errors.push({
+                        line: i + 1,
+                        message: err.message || 'Unknown error'
+                    });
+                }
+            }
+        });
+
+        // Best effort: clean up temp file
+        try {
+            fs.unlinkSync(filePath);
+        } catch {
+            // ignore
+        }
+
+        logger.info('Users imported from CSV', {
+            createdCount: created.length,
+            skippedCount: skipped.length,
+            errorCount: errors.length,
+            uploadedBy: req.user?.id
+        });
+
+        return res.json({
+            message: 'Import completed',
+            createdCount: created.length,
+            skippedCount: skipped.length,
+            errorCount: errors.length,
+            created,
+            skipped,
+            errors
+        });
+    } catch (error: any) {
+        logger.error('Import users from CSV error:', {
+            error: error.message,
+            stack: error.stack,
+            uploadedBy: req.user?.id
+        });
+        return res.status(500).json({
+            message: 'Error importing users',
             code: 'SERVER_ERROR'
         });
     }

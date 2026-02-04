@@ -729,3 +729,190 @@ export const generateBulkPayslips = async (req: AuthRequest, res: Response) => {
         });
     }
 };
+
+// Export payroll data in bank transfer format (K-Cash, SCB, BBL)
+export const exportBankFile = async (req: AuthRequest, res: Response) => {
+    try {
+        if (req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
+
+        const { format, period } = req.query;
+        const bankFormat = (format as string || 'SCB').toUpperCase();
+
+        if (!period) {
+            return res.status(400).json({ message: 'Period is required (e.g., 2026-01)' });
+        }
+
+        // Get payroll records for the period
+        const records = await prisma.payrollRecord.findMany({
+            where: { period: period as string },
+            include: {
+                user: {
+                    select: {
+                        firstName: true,
+                        lastName: true,
+                        firstNameTh: true,
+                        lastNameTh: true,
+                        employeeId: true,
+                        bankAccountNo: true,
+                        bankName: true
+                    }
+                }
+            }
+        });
+
+        if (records.length === 0) {
+            return res.status(404).json({ message: 'No payroll records found for this period' });
+        }
+
+        // Get company info (currently unused, for future enhancements)
+        // const company = await prisma.company.findFirst();
+
+        let fileContent = '';
+        let filename = '';
+        const today = new Date();
+        const dateStr = `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
+
+        // Generate file based on bank format
+        switch (bankFormat) {
+            case 'SCB':
+                // SCB Direct Credit format
+                filename = `SCB_PAYROLL_${period}_${dateStr}.txt`;
+                res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+                
+                for (const record of records) {
+                    if (!record.user.bankAccountNo) continue;
+                    const name = record.user.firstName + ' ' + record.user.lastName;
+                    // Format: AccountNo|Amount|Name|Reference
+                    fileContent += `${record.user.bankAccountNo}|${record.netSalary.toFixed(2)}|${name}|SALARY${period}\n`;
+                }
+                break;
+
+            case 'KBANK':
+            case 'KCASH':
+                // K-Cash Connect format (CSV)
+                filename = `KBANK_PAYROLL_${period}_${dateStr}.csv`;
+                res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+                
+                // Header
+                fileContent = 'RecordType,AccountNo,Amount,ReceiverName,Reference\n';
+                
+                for (const record of records) {
+                    if (!record.user.bankAccountNo) continue;
+                    const name = record.user.firstName + ' ' + record.user.lastName;
+                    fileContent += `D,${record.user.bankAccountNo},${record.netSalary.toFixed(2)},"${name}",SALARY${period}\n`;
+                }
+                break;
+
+            case 'BBL':
+                // Bangkok Bank format
+                filename = `BBL_PAYROLL_${period}_${dateStr}.txt`;
+                res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+                
+                for (const record of records) {
+                    if (!record.user.bankAccountNo) continue;
+                    const paddedAccount = record.user.bankAccountNo.padStart(10, '0');
+                    const amount = Math.round(record.netSalary * 100).toString().padStart(15, '0');
+                    fileContent += `${paddedAccount}${amount}\n`;
+                }
+                break;
+
+            default:
+                // Generic CSV format
+                filename = `PAYROLL_${period}_${dateStr}.csv`;
+                res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+                
+                // Header
+                fileContent = 'EmployeeID,Name,BankAccount,BankName,NetSalary\n';
+                
+                for (const record of records) {
+                    const name = record.user.firstName + ' ' + record.user.lastName;
+                    fileContent += `${record.user.employeeId || ''},"${name}",${record.user.bankAccountNo || ''},${record.user.bankName || ''},${record.netSalary.toFixed(2)}\n`;
+                }
+        }
+
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.send(fileContent);
+
+        logger.info('Bank file exported', { format: bankFormat, period, recordCount: records.length, userId: req.user.id });
+
+    } catch (error: any) {
+        logger.error('Export bank file error:', { error: error.message, stack: error.stack });
+        res.status(500).json({ message: 'Error exporting bank file', code: 'SERVER_ERROR' });
+    }
+};
+
+// Export PND tax file
+export const exportPND = async (req: AuthRequest, res: Response) => {
+    try {
+        if (req.user.role !== 'HR_ADMIN' && req.user.role !== 'CEO') {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
+
+        const { year, month } = req.query;
+        const targetYear = parseInt(year as string) || new Date().getFullYear();
+        const targetMonth = month ? parseInt(month as string) : null;
+
+        // Build period filter
+        let periodFilter: any = {};
+        if (targetMonth) {
+            periodFilter = { period: `${targetYear}-${String(targetMonth).padStart(2, '0')}` };
+        } else {
+            periodFilter = { period: { startsWith: `${targetYear}` } };
+        }
+
+        // Get payroll records
+        const records = await prisma.payrollRecord.findMany({
+            where: periodFilter,
+            include: {
+                user: {
+                    select: {
+                        firstName: true,
+                        lastName: true,
+                        firstNameTh: true,
+                        lastNameTh: true,
+                        citizenId: true,
+                        employeeId: true,
+                        address: true
+                    }
+                }
+            }
+        });
+
+        if (records.length === 0) {
+            return res.status(404).json({ message: 'No payroll records found' });
+        }
+
+        // Get company info
+        const company = await prisma.company.findFirst();
+
+        // Create PND CSV format
+        const filename = `PND1_${targetYear}${targetMonth ? String(targetMonth).padStart(2, '0') : ''}.csv`;
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+        // PND1 Header
+        let fileContent = 'ลำดับ,เลขประจำตัวผู้เสียภาษี,คำนำหน้า,ชื่อ,นามสกุล,ที่อยู่,วันเดือนปีที่จ่าย,ประเภทเงินได้,เงินได้,ภาษีที่หัก\n';
+
+        let index = 1;
+        for (const record of records) {
+            const name = record.user.firstNameTh || record.user.firstName;
+            const surname = record.user.lastNameTh || record.user.lastName;
+            const taxId = record.user.citizenId || '';
+            const income = record.baseSalary;
+            const taxWithheld = record.deductions * 0.1; // Simple 10% tax estimate
+
+            fileContent += `${index},${taxId},"","${name}","${surname}","${record.user.address || ''}","${record.period}","40(1)",${income.toFixed(2)},${taxWithheld.toFixed(2)}\n`;
+            index++;
+        }
+
+        res.send(fileContent);
+
+        logger.info('PND file exported', { year: targetYear, month: targetMonth, recordCount: records.length, userId: req.user.id });
+
+    } catch (error: any) {
+        logger.error('Export PND error:', { error: error.message, stack: error.stack });
+        res.status(500).json({ message: 'Error exporting PND file', code: 'SERVER_ERROR' });
+    }
+};

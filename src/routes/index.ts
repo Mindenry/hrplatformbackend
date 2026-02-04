@@ -12,8 +12,18 @@ import newsRoutes from './news.routes';
 // import appointmentRoutes from './appointment.routes';
 import organizationRoutes from './organization.routes';
 import companyRoutes from './company.routes';
-
 import uploadRoutes from './upload.routes';
+
+// New Enhanced HR Feature Routes
+import ocrRoutes from './ocr.routes';
+import contractRoutes from './contract.routes';
+import shiftRoutes from './shift.routes';
+import assetRoutes from './asset.routes';
+import expenseRoutes from './expense.routes';
+import documentRoutes from './document.routes';
+import ticketRoutes from './ticket.routes';
+import questRoutes from './quest.routes';
+import importRoutes from './import.routes';
 
 const router = Router();
 
@@ -29,7 +39,20 @@ router.use('/news', newsRoutes);
 // router.use('/appointments', appointmentRoutes);
 router.use('/organization', organizationRoutes);
 router.use('/company', companyRoutes);
-router.use('/upload', uploadRoutes); // Register upload route
+router.use('/upload', uploadRoutes);
+
+// New Enhanced HR Feature Routes
+router.use('/ocr', ocrRoutes);
+router.use('/contracts', contractRoutes);
+router.use('/shifts', shiftRoutes);
+router.use('/assets', assetRoutes);
+// router.use('/expenses', expenseRoutes); // Already added
+router.use('/expenses', expenseRoutes);
+router.use('/documents', documentRoutes);
+router.use('/tickets', ticketRoutes);
+router.use('/quests', questRoutes);
+router.use('/import', importRoutes);
+
 router.use('/', masterRoutes);
 
 export default router;

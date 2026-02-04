@@ -244,34 +244,7 @@ CREATE TABLE "Resignation" (
 );
 
 -- CreateTable
-CREATE TABLE "Shift" (
-    "id" SERIAL NOT NULL,
-    "name" TEXT NOT NULL,
-    "nameTh" TEXT,
-    "startTime" TEXT NOT NULL,
-    "endTime" TEXT NOT NULL,
-    "breakStart" TEXT,
-    "breakEnd" TEXT,
-    "workDays" INTEGER[],
-    "isDefault" BOOLEAN NOT NULL DEFAULT false,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
 
-    CONSTRAINT "Shift_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "TimeGroup" (
-    "id" SERIAL NOT NULL,
-    "name" TEXT NOT NULL,
-    "nameTh" TEXT,
-    "description" TEXT,
-    "shiftId" INTEGER NOT NULL,
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "TimeGroup_pkey" PRIMARY KEY ("id")
-);
 
 -- CreateIndex
 CREATE UNIQUE INDEX "User_employeeId_key" ON "User"("employeeId");
@@ -289,7 +262,7 @@ CREATE UNIQUE INDEX "Attendance_userId_date_key" ON "Attendance"("userId", "date
 ALTER TABLE "User" ADD CONSTRAINT "User_managerId_fkey" FOREIGN KEY ("managerId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "User" ADD CONSTRAINT "User_timeGroupId_fkey" FOREIGN KEY ("timeGroupId") REFERENCES "TimeGroup"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
 
 -- AddForeignKey
 ALTER TABLE "Position" ADD CONSTRAINT "Position_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "Department"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -319,5 +292,5 @@ ALTER TABLE "Probation" ADD CONSTRAINT "Probation_userId_fkey" FOREIGN KEY ("use
 ALTER TABLE "Resignation" ADD CONSTRAINT "Resignation_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "TimeGroup" ADD CONSTRAINT "TimeGroup_shiftId_fkey" FOREIGN KEY ("shiftId") REFERENCES "Shift"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
 

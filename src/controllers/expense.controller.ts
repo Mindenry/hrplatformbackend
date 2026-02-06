@@ -139,3 +139,61 @@ export const getExpenseStats = async (req: AuthRequest, res: Response) => {
         res.status(500).json({ message: 'Error getting stats' });
     }
 }
+
+// Get Logged In User's Expenses
+export const getMyExpenses = async (req: AuthRequest, res: Response) => {
+    try {
+        const userId = req.user?.id;
+        if (!userId) {
+            return res.status(401).json({ message: 'Unauthorized' });
+        }
+
+        const expenses = await prisma.expense.findMany({
+            where: { userId },
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        firstName: true,
+                        lastName: true,
+                        employeeId: true,
+                        department: true
+                    }
+                }
+            },
+            orderBy: { createdAt: 'desc' }
+        });
+
+        res.json(expenses);
+    } catch (error) {
+        console.error('Get my expenses error:', error);
+        res.status(500).json({ message: 'Error fetching my expenses' });
+    }
+};
+
+// Get Logged In User's Stats
+export const getMyStats = async (req: AuthRequest, res: Response) => {
+    try {
+        const userId = req.user?.id;
+        if (!userId) {
+            return res.status(401).json({ message: 'Unauthorized' });
+        }
+
+        const pendingCount = await prisma.expense.count({
+            where: { userId, status: 'PENDING' }
+        });
+
+        const approvedSum = await prisma.expense.aggregate({
+            _sum: { amount: true },
+            where: { userId, status: 'APPROVED' }
+        });
+
+        res.json({
+            pendingCount,
+            totalApprovedAmount: approvedSum._sum.amount || 0
+        });
+    } catch (error) {
+        console.error('Get my stats error:', error);
+        res.status(500).json({ message: 'Error fetching my stats' });
+    }
+};

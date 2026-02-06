@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
-import { createExpense, getExpenses, updateExpenseStatus, getExpenseStats } from '../controllers/expense.controller';
+import { createExpense, getExpenses, updateExpenseStatus, getExpenseStats, getMyExpenses, getMyStats } from '../controllers/expense.controller';
 import { authenticate, authorize } from '../middlewares/auth.middleware';
 
 const router = Router();
@@ -22,6 +22,8 @@ const upload = multer({ storage: storage });
 router.use(authenticate);
 
 // List/Get
+router.get('/my', getMyExpenses); // Must be before /:id or general / with query if any conflict, though / is separate
+router.get('/stats/my', getMyStats);
 router.get('/', getExpenses);
 router.get('/stats', authorize('HR_ADMIN', 'CEO', 'MANAGER'), getExpenseStats);
 

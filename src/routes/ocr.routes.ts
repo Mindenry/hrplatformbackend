@@ -35,6 +35,7 @@ const upload = multer({
 // OCR Routes
 router.post('/scan-id', authenticate, upload.single('image'), ocrController.scanIdCard);
 router.post('/scan-passport', authenticate, upload.single('image'), ocrController.scanPassport);
+router.post('/scan-receipt', authenticate, upload.single('image'), ocrController.scanReceipt);
 router.get('/documents/:id', authenticate, ocrController.getDocument);
 router.post('/documents/link', authenticate, ocrController.linkDocumentToUser);
 

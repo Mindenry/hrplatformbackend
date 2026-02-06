@@ -34,6 +34,7 @@ model User {
   baseSalary             Float                    @default(0)
   managerId              Int?
   // timeGroupId            Int?
+  timeGroupId            Int?
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
   Appointment            Appointment[]
@@ -53,9 +54,13 @@ model User {
   manager                User?                    @relation("ManagerToEmployee", fields: [managerId], references: [id])
   subordinates           User[]                   @relation("ManagerToEmployee")
   // timeGroup              TimeGroup?               @relation(fields: [timeGroupId], references: [id])
+  timeGroup              TimeGroup?               @relation(fields: [timeGroupId], references: [id])
   // New relations for enhanced features
   assetAssignments       AssetAssignment[]
   // tickets                Ticket[]
+  ticketsRequested       Ticket[]                 @relation("TicketRequester")
+  ticketsAssigned        Ticket[]                 @relation("TicketAssignee")
+  ticketComments         TicketComment[]
   reviewsReceived        PerformanceReview[]      @relation("ReviewTarget")
   reviewsGiven           PerformanceReview[]      @relation("Reviewer")
   questProgress          QuestProgress[]
@@ -63,19 +68,16 @@ model User {
   documents              EmployeeDocument[]
   contracts              EmploymentContract[]
   // shiftAssignments       ShiftAssignment[]
+  shiftAssignments       ShiftAssignment[]
   // swapRequestsMade       ShiftSwapRequest[]       @relation("SwapRequester")
+  swapRequestsMade       ShiftSwapRequest[]       @relation("SwapRequester")
   // swapRequestsReceived   ShiftSwapRequest[]       @relation("SwapTarget")
+  swapRequestsReceived   ShiftSwapRequest[]       @relation("SwapTarget")
   // Bank and personal info for payroll export
   bankAccountNo          String?
   bankName               String?
   citizenId              String?
   address                String?
-  shiftAssignments       ShiftAssignment[]
-  swapRequestsMade       ShiftSwapRequest[]       @relation("SwapRequester")
-  swapRequestsReceived   ShiftSwapRequest[]       @relation("SwapTarget")
-  ticketsRequested       Ticket[]                 @relation("TicketRequester")
-  ticketsAssigned        Ticket[]                 @relation("TicketAssignee")
-  ticketComments         TicketComment[]
   expenses               Expense[]
   documentRequests       DocumentRequest[]
 }
@@ -419,6 +421,7 @@ model Shift {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   shiftAssignments ShiftAssignment[]
+  timeGroups  TimeGroup[]
 }
 
 model ShiftAssignment {
@@ -705,4 +708,16 @@ enum RequestStatus {
   APPROVED
   REJECTED
   COMPLETED
+}
+
+model TimeGroup {
+  id          Int      @id @default(autoincrement())
+  name        String
+  nameTh      String?
+  description String?
+  shiftId     Int?
+  shift       Shift?   @relation(fields: [shiftId], references: [id])
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }

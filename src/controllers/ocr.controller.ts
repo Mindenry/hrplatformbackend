@@ -218,3 +218,69 @@ export const linkDocumentToUser = async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Failed to link document to user' });
   }
 };
+
+// Scan Receipt
+export const scanReceipt = async (req: Request, res: Response) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ message: 'No image uploaded' });
+        }
+
+        const imagePath = req.file.path;
+
+        // Initialize Tesseract worker
+        const worker = await Tesseract.createWorker('eng+tha'); 
+        
+        const { data: { text } } = await worker.recognize(imagePath);
+        await worker.terminate();
+
+        // Extract amount using Regex
+        // Heuristic: Find the largest number that looks like a price or "Total" followed by number
+        const priceRegex = /[\d,]+\.\d{2}/g;
+        const potentialPrices = text.match(priceRegex);
+        
+        let extractedAmount = 0;
+        if (potentialPrices) {
+            // Clean up commas and convert to numbers
+            const prices = potentialPrices.map(p => parseFloat(p.replace(/,/g, '')));
+            extractedAmount = Math.max(...prices);
+        }
+
+        // Try to find date (YYYY-MM-DD or DD/MM/YYYY)
+        const dateRegex = /(\d{4}-\d{2}-\d{2})|(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{4})/;
+        const dateMatch = text.match(dateRegex);
+        let extractedDate = new Date().toISOString();
+        
+        if (dateMatch) {
+             // Basic date parsing logic if needed, or just return the string
+             // For now start with today if not confidently parsed, or use the string
+             // Let's just keep simple for now
+             console.log("Found date:", dateMatch[0]);
+        }
+
+        // Clean up temp file
+        // fs.unlinkSync(imagePath); // Assuming we keep it for now as "receipt" or handled by multer cleanup? 
+        // Actually multer keeps it. If we want to use it as the receipt image later, we might return the url.
+        // But this is just scanning.
+        
+        // Let's delete it to save space, user will upload again when submitting? 
+        // Or better: return the path/url so frontend can use it as the selected file?
+        // Frontend usually sends the file again on submit. So deleting is safer for "scan only".
+        // BUT `tesseract.js` needs file on disk or buffer. Multer saves to disk.
+        // We can unlink it.
+        try {
+             fs.unlinkSync(imagePath);
+        } catch (e) { console.error("Error deleting temp file", e); }
+
+        res.json({
+            success: true,
+            text, 
+            amount: extractedAmount,
+            date: extractedDate
+        });
+
+    } catch (error) {
+        console.error('OCR Error:', error);
+        res.status(500).json({ message: 'Error processing receipt' });
+    }
+};

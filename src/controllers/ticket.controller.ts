@@ -17,7 +17,7 @@ export const getTickets = async (req: Request, res: Response) => {
     const tickets = await prisma.ticket.findMany({
       where,
       include: {
-        user: {
+        requester: {
           select: { id: true, firstName: true, lastName: true, employeeId: true, department: true }
         },
         comments: {
@@ -46,7 +46,7 @@ export const getTicket = async (req: Request, res: Response) => {
     const ticket = await prisma.ticket.findUnique({
       where: { id: parseInt(id) },
       include: {
-        user: {
+        requester: {
           select: { id: true, firstName: true, lastName: true, employeeId: true, department: true, profileImage: true }
         },
         comments: {
@@ -74,16 +74,15 @@ export const createTicket = async (req: Request, res: Response) => {
 
     const ticket = await prisma.ticket.create({
       data: {
-        userId,
+        requesterId: userId,
         category,
         title,
         description,
         priority: priority || 'MEDIUM',
-        photo,
         status: 'OPEN'
       },
       include: {
-        user: {
+        requester: {
           select: { id: true, firstName: true, lastName: true }
         }
       }
@@ -102,7 +101,7 @@ export const createTicket = async (req: Request, res: Response) => {
           userId: admin.id,
           type: 'NEW_TICKET',
           title: 'New Support Ticket',
-          message: `${ticket.user.firstName} submitted: ${title}`,
+          message: `${ticket.requester.firstName} submitted: ${title}`,
           relatedId: ticket.id.toString()
         }))
       });
@@ -128,13 +127,13 @@ export const updateTicketStatus = async (req: Request, res: Response) => {
     const ticket = await prisma.ticket.update({
       where: { id: parseInt(id) },
       data: updateData,
-      include: { user: true }
+      include: { requester: true }
     });
 
     // Notify ticket owner of status change
     await prisma.notification.create({
       data: {
-        userId: ticket.userId,
+        userId: ticket.requesterId,
         type: 'TICKET_UPDATE',
         title: 'Ticket Status Updated',
         message: `Your ticket "${ticket.title}" is now ${status}`,
@@ -160,7 +159,7 @@ export const addComment = async (req: Request, res: Response) => {
       data: {
         ticketId: parseInt(id),
         userId,
-        content
+        message: content
       }
     });
 
@@ -169,10 +168,10 @@ export const addComment = async (req: Request, res: Response) => {
       where: { id: parseInt(id) }
     });
 
-    if (ticket && ticket.userId !== userId) {
+    if (ticket && ticket.requesterId !== userId) {
       await prisma.notification.create({
         data: {
-          userId: ticket.userId,
+          userId: ticket.requesterId,
           type: 'TICKET_COMMENT',
           title: 'New Comment on Your Ticket',
           message: `Someone commented on "${ticket.title}"`,
@@ -194,7 +193,7 @@ export const getMyTickets = async (req: Request, res: Response) => {
     const userId = (req as any).user?.id;
 
     const tickets = await prisma.ticket.findMany({
-      where: { userId },
+      where: { requesterId: userId },
       include: {
         comments: {
           orderBy: { createdAt: 'desc' },

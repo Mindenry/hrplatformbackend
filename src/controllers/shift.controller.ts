@@ -196,6 +196,7 @@ export const requestSwap = async (req: Request, res: Response) => {
       data: {
         requesterId,
         targetId: parseInt(targetId),
+        shiftId: requesterAssignment.shiftId,
         date: new Date(date),
         reason,
         status: 'PENDING'
@@ -209,7 +210,7 @@ export const requestSwap = async (req: Request, res: Response) => {
     // Create notification for target
     await prisma.notification.create({
       data: {
-        userId: parseInt(targetId),
+        userId: parseInt(targetId) || 0, // Ensure strictly number
         type: 'SHIFT_SWAP_REQUEST',
         title: 'Shift Swap Request',
         message: `${swapRequest.requester.firstName} wants to swap shifts with you on ${new Date(date).toLocaleDateString()}`,
@@ -246,8 +247,7 @@ export const respondToSwap = async (req: Request, res: Response) => {
     const updated = await prisma.shiftSwapRequest.update({
       where: { id: parseInt(id) },
       data: {
-        status: accept ? 'ACCEPTED' : 'REJECTED',
-        respondedAt: new Date()
+        status: accept ? 'ACCEPTED' : 'REJECTED'
       }
     });
 
@@ -293,7 +293,7 @@ export const approveSwap = async (req: Request, res: Response) => {
           where: { userId_date: { userId: swapRequest.requesterId, date: swapRequest.date } }
         }),
         prisma.shiftAssignment.findUnique({
-          where: { userId_date: { userId: swapRequest.targetId, date: swapRequest.date } }
+          where: { userId_date: { userId: parseInt(String(swapRequest.targetId)), date: swapRequest.date } }
         })
       ]);
 
@@ -301,11 +301,11 @@ export const approveSwap = async (req: Request, res: Response) => {
         await prisma.$transaction([
           prisma.shiftAssignment.update({
             where: { id: requesterAssignment.id },
-            data: { shiftId: targetAssignment.shiftId, isSwapped: true }
+            data: { shiftId: targetAssignment.shiftId }
           }),
           prisma.shiftAssignment.update({
             where: { id: targetAssignment.id },
-            data: { shiftId: requesterAssignment.shiftId, isSwapped: true }
+            data: { shiftId: requesterAssignment.shiftId }
           })
         ]);
       }
@@ -315,8 +315,8 @@ export const approveSwap = async (req: Request, res: Response) => {
       where: { id: parseInt(id) },
       data: {
         status: approve ? 'APPROVED' : 'REJECTED',
-        managerId,
-        approvedAt: approve ? new Date() : null
+        // managerId, // Not in schema
+        // approvedAt: approve ? new Date() : null // Not in schema
       }
     });
 
@@ -330,8 +330,9 @@ export const approveSwap = async (req: Request, res: Response) => {
           message: approve ? 'Your shift swap has been approved!' : 'Manager rejected the shift swap.',
           relatedId: swapRequest.id.toString()
         },
+
         {
-          userId: swapRequest.targetId,
+          userId: parseInt(String(swapRequest.targetId || 0)),
           type: 'SHIFT_SWAP_APPROVED',
           title: approve ? 'Shift Swap Approved' : 'Shift Swap Rejected by Manager',
           message: approve ? 'The shift swap has been approved!' : 'Manager rejected the shift swap.',

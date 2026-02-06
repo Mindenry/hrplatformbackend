@@ -652,7 +652,7 @@ export const deleteResignation = async (req: AuthRequest, res: Response) => {
 // ==================== SHIFTS ====================
 export const getShifts = async (req: Request, res: Response) => {
     try {
-        const data = await prisma.shift.findMany({ include: { timeGroups: true } });
+        const data = await prisma.shift.findMany();
         res.json(data);
     } catch (error: any) {
         logger.error('Get departments error:', {
@@ -672,13 +672,8 @@ export const createShift = async (req: AuthRequest, res: Response) => {
         const data = await prisma.shift.create({
             data: {
                 name,
-                nameTh,
                 startTime,
-                endTime,
-                breakStart,
-                breakEnd,
-                workDays: Array.isArray(workDays) ? workDays.map((d: any) => Number(d)) : [],
-                isDefault: isDefault || false
+                endTime
             }
         });
         res.status(201).json(data);
@@ -703,13 +698,8 @@ export const updateShift = async (req: AuthRequest, res: Response) => {
             where: { id: Number(id) },
             data: {
                 name,
-                nameTh,
                 startTime,
-                endTime,
-                breakStart,
-                breakEnd,
-                workDays: workDays ? workDays.map((d: any) => Number(d)) : undefined,
-                isDefault
+                endTime
             }
         });
         res.json(data);

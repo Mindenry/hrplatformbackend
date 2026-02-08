@@ -458,159 +458,6 @@ export const getEmployeeKPI = async (req: AuthRequest, res: Response) => {
     }
 };
 
-// Get Payroll KPI
-export const getPayrollKPI = async (req: AuthRequest, res: Response) => {
-    try {
-        const { startDate, endDate, departmentId } = req.query;
-        const userId = req.user?.id;
-        const role = req.user?.role;
-
-        const now = new Date();
-        const start = startDate ? new Date(startDate as string) : new Date(now.getFullYear(), now.getMonth(), 1);
-        const end = endDate ? new Date(endDate as string) : new Date(now.getFullYear(), now.getMonth() + 1, 0);
-
-        const whereClause: any = {
-            calculatedAt: {
-                gte: start,
-                lte: end
-            }
-        };
-
-        if (role === 'EMPLOYEE') {
-            whereClause.userId = userId;
-        } else if (departmentId) {
-            const deptUsers = await prisma.user.findMany({
-                where: { departmentId: parseInt(departmentId as string) },
-                select: { id: true }
-            });
-            whereClause.userId = { in: deptUsers.map(u => u.id) };
-        }
-
-        // Only get confirmed/paid payroll records (exclude Draft status)
-        whereClause.status = { not: 'Draft' };
-        
-        const payrollRecords = await prisma.payrollRecord.findMany({
-            where: whereClause,
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        department: true
-                    }
-                }
-            },
-            orderBy: {
-                calculatedAt: 'desc'
-            }
-        });
-
-        // Filter out records with invalid or zero salaries (likely test data)
-        const validPayrollRecords = payrollRecords.filter(p => 
-            p.netSalary > 0 && 
-            p.baseSalary >= 0 && 
-            p.status !== 'Draft'
-        );
-
-        // Summary statistics - only from valid records
-        const totalRecords = validPayrollRecords.length;
-        const totalBaseSalary = validPayrollRecords.reduce((sum, p) => sum + p.baseSalary, 0);
-        const totalAllowances = validPayrollRecords.reduce((sum, p) => sum + p.allowances, 0);
-        const totalDeductions = validPayrollRecords.reduce((sum, p) => sum + p.deductions, 0);
-        const totalOvertime = validPayrollRecords.reduce((sum, p) => sum + p.overtime, 0);
-        const totalBonus = validPayrollRecords.reduce((sum, p) => sum + p.bonus, 0);
-        const totalNetSalary = validPayrollRecords.reduce((sum, p) => sum + p.netSalary, 0);
-
-        // Department statistics - only from valid records
-        const departmentStats: { [key: string]: { count: number; totalSalary: number; avgSalary: number } } = {};
-        validPayrollRecords.forEach(p => {
-            const dept = p.user?.department || 'Unassigned';
-            if (!departmentStats[dept]) {
-                departmentStats[dept] = { count: 0, totalSalary: 0, avgSalary: 0 };
-            }
-            departmentStats[dept].count++;
-            departmentStats[dept].totalSalary += p.netSalary;
-        });
-
-        Object.keys(departmentStats).forEach(dept => {
-            departmentStats[dept].avgSalary = departmentStats[dept].totalSalary / departmentStats[dept].count;
-        });
-
-        // Monthly trend statistics (parse from period field) - only from valid records
-        const monthlyStats: { [key: string]: { count: number; totalSalary: number } } = {};
-        validPayrollRecords.forEach(p => {
-            // period format is usually "YYYY-MM" or similar
-            let monthKey = p.period;
-            if (!monthKey) {
-                // If no period, extract from calculatedAt
-                const date = new Date(p.calculatedAt);
-                monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-            }
-            if (!monthlyStats[monthKey]) {
-                monthlyStats[monthKey] = { count: 0, totalSalary: 0 };
-            }
-            monthlyStats[monthKey].count++;
-            monthlyStats[monthKey].totalSalary += p.netSalary;
-        });
-
-        // Salary distribution (by range)
-        const salaryRanges = {
-            '0-20000': 0,
-            '20001-40000': 0,
-            '40001-60000': 0,
-            '60001-80000': 0,
-            '80001-100000': 0,
-            '100000+': 0
-        };
-
-        validPayrollRecords.forEach(p => {
-            const salary = p.netSalary;
-            if (salary <= 20000) salaryRanges['0-20000']++;
-            else if (salary <= 40000) salaryRanges['20001-40000']++;
-            else if (salary <= 60000) salaryRanges['40001-60000']++;
-            else if (salary <= 80000) salaryRanges['60001-80000']++;
-            else if (salary <= 100000) salaryRanges['80001-100000']++;
-            else salaryRanges['100000+']++;
-        });
-
-        res.json({
-            summary: {
-                totalRecords,
-                totalBaseSalary: parseFloat(totalBaseSalary.toFixed(2)),
-                totalAllowances: parseFloat(totalAllowances.toFixed(2)),
-                totalDeductions: parseFloat(totalDeductions.toFixed(2)),
-                totalOvertime: parseFloat(totalOvertime.toFixed(2)),
-                totalBonus: parseFloat(totalBonus.toFixed(2)),
-                totalNetSalary: parseFloat(totalNetSalary.toFixed(2)),
-                avgNetSalary: totalRecords > 0 ? parseFloat((totalNetSalary / totalRecords).toFixed(2)) : 0
-            },
-            departmentBreakdown: Object.entries(departmentStats).map(([department, stats]) => ({
-                department,
-                count: stats.count,
-                totalSalary: parseFloat(stats.totalSalary.toFixed(2)),
-                avgSalary: parseFloat(stats.avgSalary.toFixed(2)),
-                percentage: totalNetSalary > 0 ? parseFloat(((stats.totalSalary / totalNetSalary) * 100).toFixed(2)) : 0
-            })),
-            monthlyTrend: Object.entries(monthlyStats).map(([month, stats]) => ({
-                month,
-                count: stats.count,
-                totalSalary: parseFloat(stats.totalSalary.toFixed(2))
-            })).sort((a, b) => a.month.localeCompare(b.month)),
-            salaryDistribution: Object.entries(salaryRanges).map(([range, count]) => ({
-                range,
-                count,
-                percentage: totalRecords > 0 ? parseFloat(((count / totalRecords) * 100).toFixed(2)) : 0
-            }))
-        });
-    } catch (error: any) {
-        console.error('Get payroll KPI error:', error);
-        res.status(500).json({
-            message: 'Error fetching payroll KPI',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
-};
 
 // Get Leave KPI
 export const getLeaveKPI = async (req: AuthRequest, res: Response) => {
@@ -757,11 +604,6 @@ export const getDashboardKPI = async (req: AuthRequest, res: Response) => {
         });
 
         const employeeData = await prisma.user.findMany({});
-        const payrollData = await prisma.payrollRecord.findMany({
-            where: {
-                calculatedAt: { gte: start, lte: end }
-            }
-        });
         const leaveData = await prisma.leaveRequest.findMany({
             where: {
                 createdAt: { gte: start, lte: end }
@@ -787,10 +629,6 @@ export const getDashboardKPI = async (req: AuthRequest, res: Response) => {
             activeEmployees: employeeData.length
         };
 
-        const payrollSummary = {
-            totalNetSalary: payrollData.reduce((sum, p) => sum + p.netSalary, 0),
-            totalRecords: payrollData.length
-        };
 
         const leaveSummary = {
             totalRequests: leaveData.length,
@@ -806,7 +644,6 @@ export const getDashboardKPI = async (req: AuthRequest, res: Response) => {
             attendance: attendanceSummary,
             expense: expenseSummary,
             employee: employeeSummary,
-            payroll: payrollSummary,
             leave: leaveSummary
         });
     } catch (error: any) {

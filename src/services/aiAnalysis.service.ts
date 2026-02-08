@@ -287,82 +287,6 @@ export class AIAnalysisService {
         return insights;
     }
 
-    // Analyze payroll patterns
-    static async analyzePayroll(data: {
-        summary: any;
-        departmentBreakdown: any[];
-        monthlyTrend: any[];
-        salaryDistribution: any[];
-    }): Promise<AIInsight[]> {
-        const insights: AIInsight[] = [];
-        const { summary, departmentBreakdown, monthlyTrend, salaryDistribution } = data;
-
-        // Check payroll growth
-        if (monthlyTrend.length > 1) {
-            const firstMonth = monthlyTrend[0].totalSalary;
-            const lastMonth = monthlyTrend[monthlyTrend.length - 1].totalSalary;
-            const growth = ((lastMonth - firstMonth) / firstMonth) * 100;
-
-            if (growth > 20) {
-                insights.push({
-                    type: 'warning',
-                    title: 'Significant Payroll Growth',
-                    titleTh: 'เงินเดือนเพิ่มขึ้นอย่างมีนัยสำคัญ',
-                    description: `Payroll has increased by ${growth.toFixed(1)}% over the period.`,
-                    descriptionTh: `เงินเดือนเพิ่มขึ้น ${growth.toFixed(1)}% ตลอดช่วงเวลา`,
-                    severity: 'medium',
-                    recommendation: 'Review salary structure, overtime policies, and ensure growth is sustainable.',
-                    recommendationTh: 'ตรวจสอบโครงสร้างเงินเดือน นโยบายล่วงเวลา และตรวจสอบให้แน่ใจว่าการเติบโตยั่งยืน',
-                    impact: 'Rapid payroll growth can impact profitability if not managed properly.',
-                    impactTh: 'เงินเดือนที่เพิ่มขึ้นอย่างรวดเร็วอาจส่งผลกระทบต่อผลกำไรหากไม่ได้รับการจัดการอย่างเหมาะสม',
-                    data: { growth: growth.toFixed(1), firstMonth, lastMonth }
-                });
-            }
-        }
-
-        // Department salary analysis
-        if (departmentBreakdown.length > 1) {
-            const salaries = departmentBreakdown.map(d => d.avgSalary);
-            const maxSalary = Math.max(...salaries);
-            const minSalary = Math.min(...salaries);
-            const salaryGap = ((maxSalary - minSalary) / minSalary) * 100;
-
-            if (salaryGap > 50) {
-                insights.push({
-                    type: 'info',
-                    title: 'Significant Salary Gap Between Departments',
-                    titleTh: 'ช่องว่างเงินเดือนระหว่างแผนกอย่างมีนัยสำคัญ',
-                    description: `Salary difference between highest and lowest paid departments is ${salaryGap.toFixed(1)}%.`,
-                    descriptionTh: `ความแตกต่างของเงินเดือนระหว่างแผนกที่ได้รับค่าตอบแทนสูงสุดและต่ำสุดคือ ${salaryGap.toFixed(1)}%`,
-                    severity: 'low',
-                    recommendation: 'Review salary equity and ensure fair compensation across departments.',
-                    recommendationTh: 'ตรวจสอบความเท่าเทียมของเงินเดือนและตรวจสอบให้แน่ใจว่ามีค่าตอบแทนที่ยุติธรรมระหว่างแผนก',
-                    impact: 'Large salary gaps may affect employee morale and retention.',
-                    impactTh: 'ช่องว่างเงินเดือนขนาดใหญ่อาจส่งผลกระทบต่อขวัญกำลังใจและการรักษาพนักงาน',
-                    data: { salaryGap: salaryGap.toFixed(1), maxSalary, minSalary }
-                });
-            }
-        }
-
-        // Overtime analysis
-        if (summary.totalOvertime > summary.totalNetSalary * 0.15) {
-            insights.push({
-                type: 'warning',
-                title: 'High Overtime Costs',
-                titleTh: 'ต้นทุนค่าล่วงเวลาสูง',
-                description: `Overtime accounts for ${((summary.totalOvertime / summary.totalNetSalary) * 100).toFixed(1)}% of total payroll.`,
-                descriptionTh: `ค่าล่วงเวลาคิดเป็น ${((summary.totalOvertime / summary.totalNetSalary) * 100).toFixed(1)}% ของเงินเดือนทั้งหมด`,
-                severity: 'medium',
-                recommendation: 'Review workload distribution, consider hiring additional staff, or optimize work processes.',
-                recommendationTh: 'ตรวจสอบการกระจายงาน พิจารณาจ้างพนักงานเพิ่มเติม หรือปรับปรุงกระบวนการทำงาน',
-                impact: 'High overtime may indicate understaffing or inefficient processes.',
-                impactTh: 'ค่าล่วงเวลาสูงอาจบ่งชี้ว่ามีพนักงานไม่เพียงพอหรือกระบวนการไม่มีประสิทธิภาพ',
-                data: { overtimePercentage: ((summary.totalOvertime / summary.totalNetSalary) * 100).toFixed(1) }
-            });
-        }
-
-        return insights;
-    }
 
     // Analyze leave patterns
     static async analyzeLeave(data: {
@@ -440,7 +364,6 @@ export class AIAnalysisService {
         attendance?: any;
         expense?: any;
         employee?: any;
-        payroll?: any;
         leave?: any;
     }): Promise<AIInsight[]> {
         const allInsights: AIInsight[] = [];
@@ -460,10 +383,6 @@ export class AIAnalysisService {
             allInsights.push(...employeeInsights);
         }
 
-        if (kpiData.payroll) {
-            const payrollInsights = await this.analyzePayroll(kpiData.payroll);
-            allInsights.push(...payrollInsights);
-        }
 
         if (kpiData.leave) {
             const leaveInsights = await this.analyzeLeave(kpiData.leave);

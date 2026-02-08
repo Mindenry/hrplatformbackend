@@ -3,10 +3,13 @@ import {
     getAttendanceKPI, 
     getExpenseKPI, 
     getEmployeeKPI, 
-    getPayrollKPI, 
     getLeaveKPI,
     getDashboardKPI 
 } from '../controllers/kpi.controller';
+import { 
+    getEmployeePerformance,
+    getEmployeePerformanceDetail
+} from '../controllers/employeePerformance.controller';
 import { authenticate, authorize } from '../middlewares/auth.middleware';
 
 const router = Router();
@@ -17,9 +20,12 @@ router.use(authenticate);
 router.get('/attendance', authorize('HR_ADMIN', 'CEO', 'MANAGER'), getAttendanceKPI);
 router.get('/expense', authorize('HR_ADMIN', 'CEO', 'MANAGER'), getExpenseKPI);
 router.get('/employee', authorize('HR_ADMIN', 'CEO', 'MANAGER'), getEmployeeKPI);
-router.get('/payroll', authorize('HR_ADMIN', 'CEO', 'MANAGER'), getPayrollKPI);
 router.get('/leave', authorize('HR_ADMIN', 'CEO', 'MANAGER'), getLeaveKPI);
 router.get('/dashboard', authorize('HR_ADMIN', 'CEO', 'MANAGER'), getDashboardKPI);
+
+// Employee Performance KPI
+router.get('/performance', getEmployeePerformance); // All authenticated users can see
+router.get('/performance/:id', getEmployeePerformanceDetail); // All authenticated users can see
 
 export default router;
 

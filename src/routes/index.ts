@@ -4,13 +4,12 @@ import userRoutes from './user.routes';
 import attendanceRoutes from './attendance.routes';
 import leaveRoutes from './leave.routes';
 import otRoutes from './ot.routes';
-import payrollRoutes from './payroll.routes';
-import payrollRecordRoutes from './payrollRecord.routes';
+// Payroll routes removed - Payroll system completely removed
 import notificationRoutes from './notification.routes';
 import masterRoutes from './master.routes';
 import newsRoutes from './news.routes';
 // import appointmentRoutes from './appointment.routes';
-import organizationRoutes from './organization.routes';
+// Organization routes removed - Organization chart system completely removed
 import companyRoutes from './company.routes';
 import uploadRoutes from './upload.routes';
 
@@ -32,12 +31,11 @@ router.use('/users', userRoutes);
 router.use('/attendance', attendanceRoutes);
 router.use('/leaves', leaveRoutes);
 router.use('/ot', otRoutes);
-router.use('/payroll', payrollRoutes);
-router.use('/payroll-records', payrollRecordRoutes);
+// Payroll routes removed - Payroll system completely removed
 router.use('/notifications', notificationRoutes);
 router.use('/news', newsRoutes);
 // router.use('/appointments', appointmentRoutes);
-router.use('/organization', organizationRoutes);
+// Organization routes removed - Organization chart system completely removed
 router.use('/company', companyRoutes);
 router.use('/upload', uploadRoutes);
 

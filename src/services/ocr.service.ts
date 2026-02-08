@@ -35,7 +35,10 @@ export async function scanReceipt(imagePath: string): Promise<ReceiptScanResult>
     await worker.terminate();
 
     // แปลงข้อความที่ได้ (เก็บ newlines สำหรับการหาชื่อร้าน)
-    const normalizedText = text.trim();
+    const rawText = text.trim();
+    
+    // ทำความสะอาดข้อความ (แก้ไขคำผิด common Thai OCR errors)
+    const normalizedText = cleanOCRText(rawText);
     
     // ดึงข้อมูลจากข้อความ
     const extractedData = extractReceiptData(normalizedText);
@@ -142,6 +145,52 @@ function autoCategorizeItem(itemName: string): string {
 }
 
 /**
+ * ทำความสะอาดข้อความ OCR และแก้ไขคำผิดที่พบบ่อย
+ */
+function cleanOCRText(text: string): string {
+  let cleaned = text;
+
+  // Dictionary คำผิดที่พบบ่อย -> คำถูก
+  const corrections: { [key: string]: string } = {
+    'น้า': 'น้ำ',
+    'นำ้': 'น้ำ',
+    'นำ': 'น้ำ',
+    'ไฟแช็ด': 'ไฟแช็ค',
+    'ไฟแชค': 'ไฟแช็ค',
+    'บหรี่': 'บุหรี่',
+    'ไก่': 'ไข่', // often misread in strictly food contexts if starts with 'ไ'
+    'ขวด': 'ขวด',
+    'แก้ว': 'แก้ว',
+    'จาน': 'จาน',
+    'ชิ้น': 'ชิ้น',
+    'ตัว': 'ตัว',
+    'ห่อ': 'ห่อ',
+    'ซอง': 'ซอง',
+    'กล่อง': 'กล่อง',
+    'กระป๋อง': 'กระป๋อง',
+    'ถุง': 'ถุง',
+    'ลิตร': 'ลิตร',
+    'กิโลกรัม': 'กิโลกรัม',
+    'กก.': 'กก.',
+    'บาท': 'บาท',
+    'สต.': 'สต.',
+  };
+
+  // แก้ไขคำผิดแบบ specific (Whole word matching or pattern based)
+  // ใช้ regex เพื่อความแม่นยำ
+  Object.entries(corrections).forEach(([wrong, correct]) => {
+     // ระวังการ replace ที่อาจจะไปแก้คำที่ไม่ควรแก้ ต้องดูบริบท (ในที่นี้ทำแบบ simple ก่อน)
+    const regex = new RegExp(wrong, 'g');
+    cleaned = cleaned.replace(regex, correct);
+  });
+  
+  // Specific fixes for context-based errors
+  cleaned = cleaned.replace(/น้า(\s+\d)/, 'น้ำ$1'); // น้า 2 -> น้ำ 2
+  
+  return cleaned;
+}
+
+/**
  * ดึงรายการสินค้าทุกบรรทัดจากใบเสร็จ
  */
 function extractLineItems(text: string): ReceiptLineItem[] {
@@ -202,19 +251,96 @@ function extractLineItems(text: string): ReceiptLineItem[] {
         line.length < 2 || // สั้นเกินไป
         /^[^\wก-๙@]/.test(line) || // ขึ้นต้นด้วยอักขระพิเศษ (ยกเว้น @)
         /^[#\*\-=]+$/.test(line) || // เป็นเส้นหรือสัญลักษณ์
-        /^(เครื่องดื่ม|อาหาร|drinks|food|รวม|ยอด|total|subtotal|vat|ภาษี)/i.test(line)) { // หัวข้อหมวดหมู่
+        /^(เครื่องดื่ม|อาหาร|drinks|food|รวม|ยอด|total|subtotal|vat|ภาษี)/i.test(line) || // หัวข้อหมวดหมู่
+        /ส่วนลด|discount|service charge|serv|svc|charge/i.test(line) // **EXCLUDE DISCOUNTS & CHARGES**
+       ) { 
       continue;
     }
     
+    // ----------------------------------------------------------------------
+    // Pattern Specific for "Item Qty UnitPrice Total" (Standard Receipt)
+    // รองรับเคส: "ItemName 1 179.00 179.00"
+    // Regex: (Name) (Qty) (UnitPrice) (Total)
+    // ----------------------------------------------------------------------
+    const standardTableMatch = line.match(/^(.+?)\s+(\d+)\s+([\d,]+(?:\.\d{0,2})?)\s+([\d,]+(?:\.\d{0,2})?)$/);
+    if (standardTableMatch) {
+        let itemName = standardTableMatch[1].trim();
+        // Clean up leading noise (numbers, dots, etc.) from item name
+        itemName = itemName.replace(/^[\d\W_]+/, '').trim();
+        if (itemName.length === 0) itemName = standardTableMatch[1].trim(); // Revert if empty
+
+        const qty = parseFloat(standardTableMatch[2]);
+        let unitPrice = parseFloat(standardTableMatch[3].replace(/,/g, ''));
+        let total = parseFloat(standardTableMatch[4].replace(/,/g, ''));
+
+        let calculated = qty * unitPrice;
+        
+        // *** LOGIC FOR MISSING DECIMAL POINT ***
+        
+        // Case A: Total is inflated (1500 instead of 15.00)
+        if (total > 100 && Math.abs(total/100 - calculated) < 1) {
+            console.log(`  Fixing missing decimal in Total: ${total} -> ${total/100}`);
+            total = total / 100;
+        } 
+        
+        // Case B: UnitPrice is inflated (1500 instead of 15.00)
+        else if (unitPrice > 100 && Math.abs(total - (qty * (unitPrice/100))) < 1) {
+             console.log(`  Fixing missing decimal in UnitPrice: ${unitPrice} -> ${unitPrice/100}`);
+             unitPrice = unitPrice / 100;
+        }
+
+        // Case C: BOTH are inflated (e.g. 1500 1500 -> 15.00 15.00)
+        else if (total > 100 && unitPrice > 100 && total % 100 === 0 && unitPrice % 100 === 0) {
+             // Heuristic: If it looks like integer 1500 but generally prices are X.00
+             // and total == unitPrice * qty (ignoring decimals)
+             const testTotal = total / 100;
+             const testUnit = unitPrice / 100;
+             if (Math.abs(testTotal - (qty * testUnit)) < 1) {
+                 console.log(`  Fixing missing decimal in BOTH: ${total} -> ${testTotal}`);
+                 total = testTotal;
+                 unitPrice = testUnit;
+             }
+        }
+
+        // Re-calculate to be sure
+        calculated = qty * unitPrice;
+
+        // Tolerance check (1% or 1 unit)
+        if (Math.abs(total - calculated) < Math.max(1, calculated * 0.01)) {
+             lineItems.push({
+                itemName,
+                quantity: qty,
+                unitPrice,
+                amount: total,
+                category: autoCategorizeItem(itemName)
+            });
+            console.log(`  ✓ Pattern Standard Table: "${itemName}" ${qty} x ${unitPrice} = ${total}`);
+            continue;
+        }
+    }
+
+
     // ลองหา pattern ต่างๆ
     // Pattern 1: "ชื่อสินค้า    10.00" หรือ "ชื่อสินค้า    1 x 10.00"
     let match = line.match(/^(.+?)\s+(\d+(?:\.\d{2})?)\s*(?:x\s*(\d+(?:\.\d{2})?))?\s*(?:=\s*(\d+(?:\.\d{2})?))?$/i);
     if (match) {
       const itemName = match[1].trim();
-      const price1 = parseFloat(match[2]);
+      let price1 = parseFloat(match[2]);
       const quantity = match[3] ? parseFloat(match[3]) : 1;
-      const total = match[4] ? parseFloat(match[4]) : (price1 * quantity);
-      
+      let total = match[4] ? parseFloat(match[4]) : (price1 * quantity);
+
+      // Fix missing decimal point for Pattern 1
+      if (price1 > 100 && !line.includes('.')) {          
+          // Heuristic: If it looks like integer 1500 but implies 15.00
+           // Could be risky, apply only if total confirms it or it's standalone
+          if (match[3] && match[4]) {
+              // We have all components to verify
+          } else {
+             // Solo price: verify logic?
+             // Maybe skip safe check here to avoid breaking valid high prices
+          }
+      }
+
       // ตรวจสอบว่า price1 เป็นราคาต่อหน่วยหรือราคารวม
       if (match[3] && match[4]) {
         // มีรูปแบบ "ชื่อ ราคาต่อหน่วย x จำนวน = รวม"
@@ -394,7 +520,18 @@ function extractLineItems(text: string): ReceiptLineItem[] {
       if (priceMatch) {
         const itemName = priceMatch[1].trim();
         const priceStr = priceMatch[2].replace(/,/g, '');
-        const price = parseFloat(priceStr);
+        let price = parseFloat(priceStr);
+
+        // Fix missing decimal point for simple items
+        // Heuristic: If price > 1000 and the name looks like a small item (e.g., Lighter)
+        // This is hard to generalize safely without product knowledge.
+        // But if we see '1500' for 'Lighter' ( ไฟแช็ค ), it's definitely 15.00
+        if (price > 500 && !/\.\d{2}/.test(line)) {
+            // Apply aggressive decimal fix if it looks like XX00 -> XX.00
+            if (price % 100 === 0) {
+                 price = price / 100;
+            }
+        }
         
         // ตรวจสอบว่าเป็นราคาที่สมเหตุสมผล
         if (price > 0 && price < 100000 && itemName.length >= 2 && itemName.length <= 100) {

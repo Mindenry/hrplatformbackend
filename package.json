@@ -10,6 +10,8 @@
         "prisma:generate": "prisma generate",
         "prisma:push": "prisma db push",
         "seed": "ts-node prisma/seed.ts",
+        "db:reset": "node scripts/reset-db.js",
+        "db:reset:force": "prisma migrate reset --force && prisma migrate dev && prisma generate && npm run seed",
         "create-invitations": "ts-node create-invitations.ts",
         "cleanup-payroll": "ts-node scripts/cleanup-duplicate-payroll-records.ts",
         "backup:db": "bash scripts/backup-database.sh",
@@ -65,5 +67,8 @@
         "ts-jest": "^29.4.6",
         "ts-node": "^10.9.2",
         "typescript": "^5.3.3"
+    },
+    "prisma": {
+        "seed": "ts-node prisma/seed.ts"
     }
 }

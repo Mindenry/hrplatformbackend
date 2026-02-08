@@ -9,7 +9,7 @@ export const getShiftAssignments = async (req: Request, res: Response) => {
     const { startDate, endDate, departmentId } = req.query;
 
     const where: any = {};
-    
+
     if (startDate && endDate) {
       where.date = {
         gte: new Date(startDate as string),
@@ -38,7 +38,7 @@ export const getShiftAssignments = async (req: Request, res: Response) => {
     // Filter by department if specified
     let filtered = assignments;
     if (departmentId) {
-      filtered = assignments.filter(a => a.user.departmentId === parseInt(departmentId as string));
+      filtered = assignments.filter((a: any) => a.user.departmentId === parseInt(departmentId as string));
     }
 
     res.json(filtered);
@@ -80,7 +80,8 @@ export const autoSchedule = async (req: Request, res: Response) => {
           userId,
           shiftId,
           date: new Date(currentDate),
-          isSwapped: false
+
+          // isSwapped: false // TODO: Field missing in schema
         });
       }
 
@@ -152,8 +153,8 @@ export const getMySchedule = async (req: Request, res: Response) => {
     const userId = (req as any).user?.id;
     const { month, year } = req.query;
 
-    const startDate = new Date(parseInt(year as string) || new Date().getFullYear(), 
-                               parseInt(month as string) - 1 || new Date().getMonth(), 1);
+    const startDate = new Date(parseInt(year as string) || new Date().getFullYear(),
+      parseInt(month as string) - 1 || new Date().getMonth(), 1);
     const endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 0);
 
     const assignments = await prisma.shiftAssignment.findMany({
@@ -205,7 +206,7 @@ export const requestSwap = async (req: Request, res: Response) => {
         requester: { select: { id: true, firstName: true, lastName: true } },
         target: { select: { id: true, firstName: true, lastName: true } }
       }
-    });
+    }) as any;
 
     // Create notification for target
     await prisma.notification.create({
@@ -257,7 +258,7 @@ export const respondToSwap = async (req: Request, res: Response) => {
         userId: swapRequest.requesterId,
         type: 'SHIFT_SWAP_RESPONSE',
         title: accept ? 'Swap Request Accepted' : 'Swap Request Rejected',
-        message: accept 
+        message: accept
           ? 'Your shift swap request was accepted. Waiting for manager approval.'
           : 'Your shift swap request was rejected.',
         relatedId: swapRequest.id.toString()
@@ -299,6 +300,17 @@ export const approveSwap = async (req: Request, res: Response) => {
 
       if (requesterAssignment && targetAssignment) {
         await prisma.$transaction([
+          /*
+          prisma.shiftAssignment.update({
+            where: { id: requesterAssignment.id },
+            data: { shiftId: targetAssignment.shiftId }
+          }),
+          prisma.shiftAssignment.update({
+            where: { id: targetAssignment.id },
+            data: { shiftId: requesterAssignment.shiftId }
+          })
+          */
+          // TODO: Schema mismatch - isSwapped does not exist in ShiftAssignment
           prisma.shiftAssignment.update({
             where: { id: requesterAssignment.id },
             data: { shiftId: targetAssignment.shiftId }
@@ -320,7 +332,28 @@ export const approveSwap = async (req: Request, res: Response) => {
       }
     });
 
-    // Notify both users
+    const notifications = [
+      {
+        userId: swapRequest.requesterId,
+        type: 'SHIFT_SWAP_APPROVED',
+        title: approve ? 'Shift Swap Approved' : 'Shift Swap Rejected by Manager',
+        message: approve ? 'Your shift swap has been approved!' : 'Manager rejected the shift swap.',
+        relatedId: swapRequest.id.toString()
+      }
+
+      // Notify both users
+    ];
+
+    if (swapRequest.targetId) {
+      notifications.push({
+        userId: swapRequest.targetId,
+        type: 'SHIFT_SWAP_APPROVED',
+        title: approve ? 'Shift Swap Approved' : 'Shift Swap Rejected by Manager',
+        message: approve ? 'The shift swap has been approved!' : 'Manager rejected the shift swap.',
+        relatedId: swapRequest.id.toString()
+      });
+    }
+
     await prisma.notification.createMany({
       data: [
         {
@@ -355,7 +388,7 @@ export const getPendingSwaps = async (req: Request, res: Response) => {
     const { role } = req.query;
 
     let where: any = { status: 'PENDING' };
-    
+
     if (role === 'target') {
       where.targetId = userId;
     } else if (role === 'requester') {

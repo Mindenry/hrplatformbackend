@@ -668,11 +668,33 @@ model Expense {
   status      ExpenseStatus  @default(PENDING)
   rejectionReason String?
   approverId  Int?
+  // Payment information
+  paymentMethod String?      // TRANSFER, CASH, CHEQUE, OTHER
+  paymentNote   String?      // Payment reference, cheque number, etc.
+  paidAt        DateTime?    // When the payment was made
+  paidBy        Int?         // Who processed the payment
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   user        User           @relation(fields: [userId], references: [id])
+  lineItems   ExpenseLineItem[]
   
   @@index([userId])
+}
+
+model ExpenseLineItem {
+  id          Int            @id @default(autoincrement())
+  expenseId   Int
+  itemName    String         // ชื่อสินค้า/รายการ
+  quantity    Float          @default(1)
+  unitPrice   Float
+  amount      Float          // quantity * unitPrice
+  category    String         // AUTO-CATEGORIZED: TRAVEL, FOOD, OFFICE_SUPPLIES, ACCOMMODATION, OTHER
+  description String?        // รายละเอียดเพิ่มเติม
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  expense     Expense        @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  
+  @@index([expenseId])
 }
 
 enum ExpenseStatus {

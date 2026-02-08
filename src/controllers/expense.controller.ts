@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient, ExpenseStatus } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth.middleware';
+import { checkExpenseFraud } from '../services/fraudDetection.service';
 
 const prisma = new PrismaClient();
 
@@ -8,7 +9,7 @@ const prisma = new PrismaClient();
 export const createExpense = async (req: AuthRequest, res: Response) => {
     try {
         const userId = req.user?.id;
-        const { amount, date, category, description } = req.body;
+        const { amount, date, category, description, lineItems } = req.body;
         const receiptFile = req.file;
 
         if (!userId) {
@@ -19,31 +20,90 @@ export const createExpense = async (req: AuthRequest, res: Response) => {
             return res.status(400).json({ message: 'Amount and category are required' });
         }
 
+        const expenseAmount = parseFloat(amount);
+        const expenseDate = date ? new Date(date) : new Date();
+
+        // ตรวจสอบ fraud ก่อนสร้าง expense
+        const fraudCheck = await checkExpenseFraud(
+            userId,
+            expenseAmount,
+            expenseDate,
+            category
+        );
+
         let receiptUrl = null;
         if (receiptFile) {
-            // In a real app, upload to S3/Cloud storage. Here we just use the local path if served statistically or assume logic handles it.
-            // For now, assuming `uploadRoutes` or similar handles upload and we just get the URL or path.
-            // But since we are using `multer` in routes, we have `req.file`.
-            // Let's assume we save relative path or full URL.
             receiptUrl = `/uploads/${receiptFile.filename}`;
+        }
+
+        // Parse line items if provided
+        let parsedLineItems: any[] = [];
+        if (lineItems) {
+            try {
+                parsedLineItems = typeof lineItems === 'string' ? JSON.parse(lineItems) : lineItems;
+            } catch (e) {
+                console.error('Error parsing lineItems:', e);
+            }
         }
 
         const expense = await prisma.expense.create({
             data: {
                 userId,
-                amount: parseFloat(amount),
-                date: new Date(date),
+                amount: expenseAmount,
+                date: expenseDate,
                 category,
-                description,
+                description: description || null,
                 receiptUrl,
-                status: ExpenseStatus.PENDING
+                status: ExpenseStatus.PENDING,
+                lineItems: parsedLineItems.length > 0 ? {
+                    create: parsedLineItems.map((item: any) => ({
+                        itemName: item.itemName || '',
+                        quantity: parseFloat(item.quantity) || 1,
+                        unitPrice: parseFloat(item.unitPrice) || 0,
+                        amount: parseFloat(item.amount) || 0,
+                        category: item.category || category,
+                        description: item.description || null
+                    }))
+                } : undefined
+            },
+            include: {
+                lineItems: true
             }
         });
 
-        res.status(201).json(expense);
-    } catch (error) {
+        // Fetch user data separately
+        const user = await prisma.user.findUnique({
+            where: { id: expense.userId },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                employeeId: true,
+                department: true
+            }
+        });
+
+        res.status(201).json({
+            ...expense,
+            user: user || null,
+            fraudCheck: {
+                isFraud: fraudCheck.isFraud,
+                warnings: fraudCheck.warnings,
+                riskLevel: fraudCheck.riskLevel
+            }
+        });
+    } catch (error: any) {
         console.error('Create expense error:', error);
-        res.status(500).json({ message: 'Error creating expense' });
+        console.error('Error details:', {
+            message: error.message,
+            code: error.code,
+            meta: error.meta,
+            stack: error.stack
+        });
+        res.status(500).json({ 
+            message: 'Error creating expense',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
     }
 };
 
@@ -71,53 +131,119 @@ export const getExpenses = async (req: AuthRequest, res: Response) => {
 
         const expenses = await prisma.expense.findMany({
             where: whereClause,
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        employeeId: true,
-                        department: true // Assuming department string or relation
-                    }
-                }
-            },
             orderBy: { createdAt: 'desc' },
             take: limit ? parseInt(String(limit)) : 50,
-            skip: offset ? parseInt(String(offset)) : 0
+            skip: offset ? parseInt(String(offset)) : 0,
+            include: {
+                lineItems: true
+            }
         });
 
-        res.json(expenses);
-    } catch (error) {
+        // Fetch user data separately
+        const expensesWithUser = await Promise.all(
+            expenses.map(async (expense) => {
+                try {
+                    const user = await prisma.user.findUnique({
+                        where: { id: expense.userId },
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            employeeId: true,
+                            department: true
+                        }
+                    });
+                    return {
+                        ...expense,
+                        user: user || null
+                    };
+                } catch (err) {
+                    console.error('Error fetching user for expense:', err);
+                    return {
+                        ...expense,
+                        user: null
+                    };
+                }
+            })
+        );
+
+        res.json(expensesWithUser || []);
+    } catch (error: any) {
         console.error('Get expenses error:', error);
-        res.status(500).json({ message: 'Error fetching expenses' });
+        console.error('Error details:', {
+            message: error.message,
+            code: error.code,
+            meta: error.meta,
+            stack: error.stack
+        });
+        res.status(500).json({ 
+            message: 'Error fetching expenses',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
     }
 };
 
-// Update expense status (Approve/Reject)
+// Update expense status (Approve/Reject/Pay)
 export const updateExpenseStatus = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const { status, rejectionReason } = req.body;
+        const { status, rejectionReason, paymentMethod, paymentNote } = req.body;
         const approverId = req.user?.id;
 
         if (!['APPROVED', 'REJECTED', 'PAID'].includes(status)) {
             return res.status(400).json({ message: 'Invalid status' });
         }
 
+        const updateData: any = {
+            status,
+            rejectionReason: status === 'REJECTED' ? rejectionReason : null,
+            approverId
+        };
+
+        // If status is PAID, save payment information
+        if (status === 'PAID') {
+            updateData.paymentMethod = paymentMethod || 'TRANSFER';
+            updateData.paymentNote = paymentNote || null;
+            updateData.paidAt = new Date();
+            updateData.paidBy = approverId;
+        } else {
+            // Clear payment info if status changes from PAID
+            updateData.paymentMethod = null;
+            updateData.paymentNote = null;
+            updateData.paidAt = null;
+            updateData.paidBy = null;
+        }
+
         const expense = await prisma.expense.update({
             where: { id: parseInt(id) },
-            data: {
-                status,
-                rejectionReason: status === 'REJECTED' ? rejectionReason : null,
-                approverId
+            data: updateData,
+            include: {
+                lineItems: true
             }
         });
 
-        res.json(expense);
-    } catch (error) {
+        // Fetch user data separately
+        const user = await prisma.user.findUnique({
+            where: { id: expense.userId },
+            select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                employeeId: true,
+                department: true
+            }
+        });
+
+        res.json({
+            ...expense,
+            user: user || null
+        });
+    } catch (error: any) {
         console.error('Update expense error:', error);
-        res.status(500).json({ message: 'Error updating expense' });
+        res.status(500).json({ 
+            message: 'Error updating expense',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
     }
 };
 
@@ -148,26 +274,56 @@ export const getMyExpenses = async (req: AuthRequest, res: Response) => {
             return res.status(401).json({ message: 'Unauthorized' });
         }
 
+        // First try without user relation to see if basic query works
         const expenses = await prisma.expense.findMany({
             where: { userId },
+            orderBy: { createdAt: 'desc' },
             include: {
-                user: {
-                    select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                        employeeId: true,
-                        department: true
-                    }
-                }
-            },
-            orderBy: { createdAt: 'desc' }
+                lineItems: true
+            }
         });
 
-        res.json(expenses);
-    } catch (error) {
+        // Then fetch user data separately if needed
+        const expensesWithUser = await Promise.all(
+            expenses.map(async (expense) => {
+                try {
+                    const user = await prisma.user.findUnique({
+                        where: { id: expense.userId },
+                        select: {
+                            id: true,
+                            firstName: true,
+                            lastName: true,
+                            employeeId: true,
+                            department: true
+                        }
+                    });
+                    return {
+                        ...expense,
+                        user: user || null
+                    };
+                } catch (err) {
+                    console.error('Error fetching user for expense:', err);
+                    return {
+                        ...expense,
+                        user: null
+                    };
+                }
+            })
+        );
+
+        res.json(expensesWithUser || []);
+    } catch (error: any) {
         console.error('Get my expenses error:', error);
-        res.status(500).json({ message: 'Error fetching my expenses' });
+        console.error('Error details:', {
+            message: error.message,
+            code: error.code,
+            meta: error.meta,
+            stack: error.stack
+        });
+        res.status(500).json({ 
+            message: 'Error fetching my expenses',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
     }
 };
 
@@ -188,12 +344,56 @@ export const getMyStats = async (req: AuthRequest, res: Response) => {
             where: { userId, status: 'APPROVED' }
         });
 
-        res.json({
-            pendingCount,
-            totalApprovedAmount: approvedSum._sum.amount || 0
+        const pendingSum = await prisma.expense.aggregate({
+            _sum: { amount: true },
+            where: { userId, status: 'PENDING' }
         });
-    } catch (error) {
+
+        const firstDayOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+        const paidSum = await prisma.expense.aggregate({
+            _sum: { amount: true },
+            where: { 
+                userId, 
+                status: 'PAID',
+                createdAt: {
+                    gte: firstDayOfMonth
+                }
+            }
+        });
+
+        const paidCount = await prisma.expense.count({
+            where: { 
+                userId, 
+                status: 'PAID',
+                createdAt: {
+                    gte: firstDayOfMonth
+                }
+            }
+        });
+
+        const approvedCount = await prisma.expense.count({
+            where: { userId, status: 'APPROVED' }
+        });
+
+        res.json({
+            pendingCount: pendingCount || 0,
+            pendingAmount: pendingSum._sum?.amount || 0,
+            approvedCount: approvedCount || 0,
+            approvedAmount: approvedSum._sum?.amount || 0,
+            totalApprovedAmount: approvedSum._sum?.amount || 0,
+            paidCount: paidCount || 0,
+            paidAmount: paidSum._sum?.amount || 0
+        });
+    } catch (error: any) {
         console.error('Get my stats error:', error);
-        res.status(500).json({ message: 'Error fetching my stats' });
+        console.error('Error details:', {
+            message: error.message,
+            code: error.code,
+            meta: error.meta
+        });
+        res.status(500).json({ 
+            message: 'Error fetching my stats',
+            error: process.env.NODE_ENV === 'development' ? error.message : undefined
+        });
     }
 };

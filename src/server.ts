@@ -1,12 +1,10 @@
+import 'dotenv/config'; // Load env vars before any other imports
 import app from './app';
-import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
 import logger from './utils/logger';
 import { disconnectPrisma, initializePrisma, checkPrismaConnection } from './utils/prisma';
 import { monitoringService } from './utils/monitoring';
-
-dotenv.config();
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 5001;
 const GRACEFUL_SHUTDOWN_TIMEOUT = 10000; // 10 seconds

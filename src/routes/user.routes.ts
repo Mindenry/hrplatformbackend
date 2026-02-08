@@ -6,6 +6,7 @@ import { upload } from '../middlewares/upload.middleware';
 const router = Router();
 
 router.get('/', authenticate, authorize('HR_ADMIN', 'CEO', 'MANAGER'), userController.getUsers);
+router.get('/org-chart', authenticate, userController.getOrgChart);
 router.post('/', authenticate, authorize('HR_ADMIN', 'CEO'), userController.createUser);
 router.post(
     '/import',

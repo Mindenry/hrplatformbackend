@@ -15,15 +15,15 @@ import companyRoutes from './company.routes';
 import uploadRoutes from './upload.routes';
 
 // New Enhanced HR Feature Routes
-import ocrRoutes from './ocr.routes';
 import contractRoutes from './contract.routes';
 import shiftRoutes from './shift.routes';
 import assetRoutes from './asset.routes';
 import expenseRoutes from './expense.routes';
 import documentRoutes from './document.routes';
-import ticketRoutes from './ticket.routes';
-import questRoutes from './quest.routes';
 import importRoutes from './import.routes';
+import kpiRoutes from './kpi.routes';
+import aiAnalysisRoutes from './aiAnalysis.routes';
+import ocrRoutes from './ocr.routes';
 
 const router = Router();
 
@@ -49,9 +49,11 @@ router.use('/assets', assetRoutes);
 // router.use('/expenses', expenseRoutes); // Already added
 router.use('/expenses', expenseRoutes);
 router.use('/documents', documentRoutes);
-router.use('/tickets', ticketRoutes);
-router.use('/quests', questRoutes);
+// router.use('/tickets', ticketRoutes);
+// router.use('/quests', questRoutes);
 router.use('/import', importRoutes);
+router.use('/kpi', kpiRoutes);
+router.use('/ai', aiAnalysisRoutes);
 
 router.use('/', masterRoutes);
 

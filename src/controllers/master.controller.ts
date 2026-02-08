@@ -343,8 +343,8 @@ export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
         }
 
         // Use provided baseSalary or get from user's baseSalary
-        const finalBaseSalary = baseSalary !== undefined && baseSalary !== null 
-            ? Number(baseSalary) 
+        const finalBaseSalary = baseSalary !== undefined && baseSalary !== null
+            ? Number(baseSalary)
             : (user.baseSalary || 0);
 
         // Calculate netSalary
@@ -382,8 +382,8 @@ export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
         if (existingRecord) {
             // Update existing record - preserve manually edited values if provided, otherwise use calculated
             // For baseSalary: if not provided, get from User table (not from existing record) to ensure latest value
-            const updateBaseSalary = baseSalary !== undefined && baseSalary !== null 
-                ? Number(baseSalary) 
+            const updateBaseSalary = baseSalary !== undefined && baseSalary !== null
+                ? Number(baseSalary)
                 : (user.baseSalary || 0);
             const updateAllowances = allowances !== undefined ? Number(allowances) : existingRecord.allowances;
             const updateDeductions = deductions !== undefined ? Number(deductions) : existingRecord.deductions;
@@ -738,107 +738,25 @@ export const deleteShift = async (req: AuthRequest, res: Response) => {
 
 // ==================== TIME GROUPS ====================
 export const getTimeGroups = async (req: Request, res: Response) => {
-    try {
-        const data = await prisma.timeGroup.findMany({
-            include: { shift: true, users: { select: { id: true, firstName: true, lastName: true } } }
-        });
-        res.json(data);
-    } catch (error: any) {
-        logger.error('Get departments error:', {
-            error: error.message,
-            stack: error.stack
-        });
-        res.status(500).json({
-            message: 'Error fetching departments',
-            code: 'SERVER_ERROR'
-        });
-    }
+    // Schema mismatch: TimeGroup model does not exist
+    res.status(501).json({ error: 'Not implemented' });
 };
 
 export const createTimeGroup = async (req: AuthRequest, res: Response) => {
-    try {
-        const { name, nameTh, description, shiftId, userIds } = req.body;
-        const data = await prisma.timeGroup.create({
-            data: {
-                name,
-                nameTh,
-                description,
-                shiftId: Number(shiftId),
-                users: userIds ? { connect: userIds.map((id: number) => ({ id: Number(id) })) } : undefined
-            }
-        });
-        res.status(201).json(data);
-    } catch (error: any) {
-        logger.error('Create time group error:', {
-            error: error.message,
-            stack: error.stack,
-            userId: req.user?.id
-        });
-        res.status(500).json({
-            message: 'Error creating time group',
-            code: 'SERVER_ERROR'
-        });
-    }
+    res.status(501).json({ error: 'Not implemented' });
 };
 
 export const updateTimeGroup = async (req: AuthRequest, res: Response) => {
-    const { id } = req.params;
-    try {
-        const { name, nameTh, description, shiftId, userIds } = req.body;
-
-        const updateData: any = { name, nameTh, description };
-        if (shiftId) updateData.shiftId = Number(shiftId);
-
-        const data = await prisma.timeGroup.update({
-            where: { id: Number(id) },
-            data: updateData
-        });
-
-        // Update users if provided
-        if (userIds) {
-            await prisma.timeGroup.update({
-                where: { id: Number(id) },
-                data: {
-                    users: {
-                        set: userIds.map((uid: number) => ({ id: Number(uid) }))
-                    }
-                }
-            });
-        }
-
-        res.json(data);
-    } catch (error: any) {
-        logger.error('Update time group error:', {
-            error: error.message,
-            stack: error.stack,
-            timeGroupId: id,
-            userId: req.user?.id
-        });
-        res.status(500).json({
-            message: 'Error updating time group',
-            code: 'SERVER_ERROR'
-        });
-    }
+    res.status(501).json({ error: 'Not implemented' });
 };
+
+
+
 
 export const deleteTimeGroup = async (req: AuthRequest, res: Response) => {
-    const { id } = req.params;
-    try {
-        await prisma.timeGroup.delete({ where: { id: Number(id) } });
-        res.json({ message: 'Time group deleted' });
-    } catch (error: any) {
-        logger.error('Delete time group error:', {
-            error: error.message,
-            stack: error.stack,
-            timeGroupId: id,
-            userId: req.user?.id
-        });
-        res.status(500).json({
-            message: 'Error deleting time group',
-            code: 'SERVER_ERROR'
-        });
-    }
+    res.status(501).json({ error: 'Not implemented' });
 };
+
 
 // ==================== OVERTIME RULES ====================
 export const getOvertimeRules = async (req: Request, res: Response) => {

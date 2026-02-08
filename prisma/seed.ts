@@ -20,10 +20,12 @@ async function main() {
         await prisma.oTRequest.deleteMany();
         await prisma.notification.deleteMany();
         await prisma.news.deleteMany();
-        await prisma.timeGroup.deleteMany(); // Delete Child first
+
         await prisma.shift.deleteMany();
         await prisma.invitation.deleteMany();
         await prisma.company.deleteMany();
+        await prisma.expenseLineItem.deleteMany();
+        await prisma.expense.deleteMany();
 
         await prisma.companyLocation.deleteMany();
 
@@ -131,27 +133,35 @@ async function main() {
     // 5. Create Users (Realistic Data)
     console.log('Creating Users...');
     const employees = [
-        { empId: 'EMP-CEO', first: 'Tanakorn', last: 'Pracharat', firstTh: 'ธนากร', lastTh: 'ประชารัฐ', email: 'ceo@takohr.com', role: 'CEO', dept: 'Human Resources', pos: 'HR Manager', phone: '081-CEO-0000', salary: 250000 },
-        { empId: 'EMP-000', first: 'Admin', last: 'User', firstTh: 'แอดมิน', lastTh: 'ผู้ดูแลระบบ', email: 'admin@takohr.com', role: 'HR_ADMIN', dept: 'Human Resources', pos: 'HR Manager', phone: '081-000-0000', salary: 100000 },
-        { empId: 'EMP-001', first: 'Somsak', last: 'Jaidee', firstTh: 'สมศักดิ์', lastTh: 'ใจดี', email: 'somsak@takohr.com', role: 'HR_ADMIN', dept: 'Human Resources', pos: 'HR Manager', phone: '081-111-1234', salary: 85000 },
-        { empId: 'EMP-002', first: 'Malee', last: 'Rakthai', firstTh: 'มาลี', lastTh: 'รักไทย', email: 'malee@takohr.com', role: 'MANAGER', dept: 'Engineering', pos: 'Engineering Manager', phone: '089-222-3456', salary: 120000 },
-        { empId: 'EMP-003', first: 'Prasit', last: 'Jobdee', firstTh: 'ประสิทธิ์', lastTh: 'จบดี', email: 'prasit@takohr.com', role: 'EMPLOYEE', dept: 'Engineering', pos: 'Senior Developer', phone: '086-333-4567', salary: 75000 },
-        { empId: 'EMP-004', first: 'Ratana', last: 'Maneerat', firstTh: 'รัตนา', lastTh: 'มณีรัตน์', email: 'ratana@takohr.com', role: 'EMPLOYEE', dept: 'Engineering', pos: 'Junior Developer', phone: '081-444-5678', salary: 35000 },
-        { empId: 'EMP-005', first: 'Somchai', last: 'Khayan', firstTh: 'สมชาย', lastTh: 'ขยัน', email: 'somchai@takohr.com', role: 'EMPLOYEE', dept: 'Sales', pos: 'Sales Executive', phone: '090-555-6789', salary: 45000 },
-        { empId: 'EMP-006', first: 'Nipa', last: 'Srisuk', firstTh: 'นิภา', lastTh: 'ศรีสุข', email: 'nipa@takohr.com', role: 'EMPLOYEE', dept: 'Marketing', pos: 'Marketing Officer', phone: '089-666-7890', salary: 40000 },
-        { empId: 'EMP-007', first: 'Wichai', last: 'Kengmak', firstTh: 'วิชัย', lastTh: 'เก่งมาก', email: 'wichai@takohr.com', role: 'MANAGER', dept: 'Sales', pos: 'Sales Manager', phone: '081-777-8901', salary: 95000 },
-        { empId: 'EMP-008', first: 'Kanya', last: 'Jingjai', firstTh: 'กัญญา', lastTh: 'จริงใจ', email: 'kanya@takohr.com', role: 'EMPLOYEE', dept: 'Accounting', pos: 'Accountant', phone: '086-888-9012', salary: 50000 },
-        { empId: 'EMP-009', first: 'Thongchai', last: 'Meechok', firstTh: 'ธงชัย', lastTh: 'มีโชค', email: 'thongchai@takohr.com', role: 'EMPLOYEE', dept: 'Engineering', pos: 'DevOps Engineer', phone: '090-999-0123', salary: 80000 },
-        { empId: 'EMP-010', first: 'Pim', last: 'Suayngam', firstTh: 'พิม', lastTh: 'สวยงาม', email: 'pim@takohr.com', role: 'EMPLOYEE', dept: 'Human Resources', pos: 'Recruiter', phone: '081-000-1122', salary: 38000 },
-        { empId: 'EMP-011', first: 'Arthit', last: 'Tawan', firstTh: 'อาทิตย์', lastTh: 'ตะวัน', email: 'arthit@takohr.com', role: 'EMPLOYEE', dept: 'Marketing', pos: 'Graphic Designer', phone: '089-111-2233', salary: 42000 },
-        { empId: 'EMP-012', first: 'Siriporn', last: 'Wongsa', firstTh: 'ศิริพร', lastTh: 'วงษา', email: 'siriporn@takohr.com', role: 'EMPLOYEE', dept: 'Accounting', pos: 'Finance Officer', phone: '086-222-3344', salary: 48000 },
-        { empId: 'EMP-013', first: 'Nawat', last: 'Kaewta', firstTh: 'ณวัฒน์', lastTh: 'แก้วตา', email: 'nawat@takohr.com', role: 'EMPLOYEE', dept: 'Engineering', pos: 'QA Engineer', phone: '090-333-4455', salary: 55000 },
-        { empId: 'EMP-014', first: 'Chaba', last: 'Dokmai', firstTh: 'ชบา', lastTh: 'ดอกไม้', email: 'chaba@takohr.com', role: 'EMPLOYEE', dept: 'Sales', pos: 'Sales Support', phone: '081-444-5566', salary: 30000 },
-        { empId: 'EMP-015', first: 'Vikrom', last: 'Wongpetch', firstTh: 'วิกรม', lastTh: 'วงศ์เพชร', email: 'vikrom@takohr.com', role: 'MANAGER', dept: 'Marketing', pos: 'Marketing Manager', phone: '089-555-6677', salary: 90000 }
+        // CEO - no managerId
+        { empId: 'EMP-CEO', first: 'Tanakorn', last: 'Pracharat', firstTh: 'ธนากร', lastTh: 'ประชารัฐ', email: 'ceo@takohr.com', role: 'CEO', dept: 'Human Resources', pos: 'HR Manager', phone: '081-CEO-0000', salary: 250000, managerId: null },
+        // HR Department - report to CEO
+        { empId: 'EMP-000', first: 'Admin', last: 'User', firstTh: 'แอดมิน', lastTh: 'ผู้ดูแลระบบ', email: 'admin@takohr.com', role: 'HR_ADMIN', dept: 'Human Resources', pos: 'HR Manager', phone: '081-000-0000', salary: 100000, managerId: 'CEO' },
+        { empId: 'EMP-001', first: 'Somsak', last: 'Jaidee', firstTh: 'สมศักดิ์', lastTh: 'ใจดี', email: 'somsak@takohr.com', role: 'HR_ADMIN', dept: 'Human Resources', pos: 'HR Manager', phone: '081-111-1234', salary: 85000, managerId: 'CEO' },
+        { empId: 'EMP-010', first: 'Pim', last: 'Suayngam', firstTh: 'พิม', lastTh: 'สวยงาม', email: 'pim@takohr.com', role: 'EMPLOYEE', dept: 'Human Resources', pos: 'Recruiter', phone: '081-000-1122', salary: 38000, managerId: 'EMP-001' },
+        // Engineering Department - Malee is manager, reports to CEO
+        { empId: 'EMP-002', first: 'Malee', last: 'Rakthai', firstTh: 'มาลี', lastTh: 'รักไทย', email: 'malee@takohr.com', role: 'MANAGER', dept: 'Engineering', pos: 'Engineering Manager', phone: '089-222-3456', salary: 120000, managerId: 'CEO' },
+        { empId: 'EMP-003', first: 'Prasit', last: 'Jobdee', firstTh: 'ประสิทธิ์', lastTh: 'จบดี', email: 'prasit@takohr.com', role: 'EMPLOYEE', dept: 'Engineering', pos: 'Senior Developer', phone: '086-333-4567', salary: 75000, managerId: 'EMP-002' },
+        { empId: 'EMP-004', first: 'Ratana', last: 'Maneerat', firstTh: 'รัตนา', lastTh: 'มณีรัตน์', email: 'ratana@takohr.com', role: 'EMPLOYEE', dept: 'Engineering', pos: 'Junior Developer', phone: '081-444-5678', salary: 35000, managerId: 'EMP-002' },
+        { empId: 'EMP-009', first: 'Thongchai', last: 'Meechok', firstTh: 'ธงชัย', lastTh: 'มีโชค', email: 'thongchai@takohr.com', role: 'EMPLOYEE', dept: 'Engineering', pos: 'DevOps Engineer', phone: '090-999-0123', salary: 80000, managerId: 'EMP-002' },
+        { empId: 'EMP-013', first: 'Nawat', last: 'Kaewta', firstTh: 'ณวัฒน์', lastTh: 'แก้วตา', email: 'nawat@takohr.com', role: 'EMPLOYEE', dept: 'Engineering', pos: 'QA Engineer', phone: '090-333-4455', salary: 55000, managerId: 'EMP-002' },
+        // Sales Department - Wichai is manager, reports to CEO
+        { empId: 'EMP-007', first: 'Wichai', last: 'Kengmak', firstTh: 'วิชัย', lastTh: 'เก่งมาก', email: 'wichai@takohr.com', role: 'MANAGER', dept: 'Sales', pos: 'Sales Manager', phone: '081-777-8901', salary: 95000, managerId: 'CEO' },
+        { empId: 'EMP-005', first: 'Somchai', last: 'Khayan', firstTh: 'สมชาย', lastTh: 'ขยัน', email: 'somchai@takohr.com', role: 'EMPLOYEE', dept: 'Sales', pos: 'Sales Executive', phone: '090-555-6789', salary: 45000, managerId: 'EMP-007' },
+        { empId: 'EMP-014', first: 'Chaba', last: 'Dokmai', firstTh: 'ชบา', lastTh: 'ดอกไม้', email: 'chaba@takohr.com', role: 'EMPLOYEE', dept: 'Sales', pos: 'Sales Support', phone: '081-444-5566', salary: 30000, managerId: 'EMP-007' },
+        // Marketing Department - Vikrom is manager, reports to CEO
+        { empId: 'EMP-015', first: 'Vikrom', last: 'Wongpetch', firstTh: 'วิกรม', lastTh: 'วงศ์เพชร', email: 'vikrom@takohr.com', role: 'MANAGER', dept: 'Marketing', pos: 'Marketing Manager', phone: '089-555-6677', salary: 90000, managerId: 'CEO' },
+        { empId: 'EMP-006', first: 'Nipa', last: 'Srisuk', firstTh: 'นิภา', lastTh: 'ศรีสุข', email: 'nipa@takohr.com', role: 'EMPLOYEE', dept: 'Marketing', pos: 'Marketing Officer', phone: '089-666-7890', salary: 40000, managerId: 'EMP-015' },
+        { empId: 'EMP-011', first: 'Arthit', last: 'Tawan', firstTh: 'อาทิตย์', lastTh: 'ตะวัน', email: 'arthit@takohr.com', role: 'EMPLOYEE', dept: 'Marketing', pos: 'Graphic Designer', phone: '089-111-2233', salary: 42000, managerId: 'EMP-015' },
+        // Accounting Department - reports to CEO (no manager)
+        { empId: 'EMP-008', first: 'Kanya', last: 'Jingjai', firstTh: 'กัญญา', lastTh: 'จริงใจ', email: 'kanya@takohr.com', role: 'EMPLOYEE', dept: 'Accounting', pos: 'Accountant', phone: '086-888-9012', salary: 50000, managerId: 'CEO' },
+        { empId: 'EMP-012', first: 'Siriporn', last: 'Wongsa', firstTh: 'ศิริพร', lastTh: 'วงษา', email: 'siriporn@takohr.com', role: 'EMPLOYEE', dept: 'Accounting', pos: 'Finance Officer', phone: '086-222-3344', salary: 48000, managerId: 'CEO' }
     ];
 
     const mockUsers: any[] = [];
+    const userMap = new Map<string, number>(); // Map employeeId to userId for managerId lookup
 
+    // First pass: Create all users without managerId
     for (const emp of employees) {
         const deptId = deptMap.get(emp.dept);
         const posId = posMap.get(emp.pos);
@@ -177,6 +187,8 @@ async function main() {
                     position: emp.pos,
                     startDate: new Date('2023-01-01'),
                     phone: emp.phone,
+                    baseSalary: emp.salary,
+                    managerId: null, // Set to null first, will update in second pass
                 },
                 create: {
                     employeeId: emp.empId,
@@ -193,12 +205,44 @@ async function main() {
                     position: emp.pos,
                     startDate: new Date('2023-01-01'),
                     phone: emp.phone,
+                    baseSalary: emp.salary,
+                    managerId: null, // Set to null first, will update in second pass
                 }
             });
             mockUsers.push(user);
-            console.log(`Created user: ${emp.first}`);
+            userMap.set(emp.empId, user.id);
+            console.log(`Created user: ${emp.first} (${emp.empId})`);
         } catch (e) {
             console.error(`Error creating ${emp.first}`, e);
+        }
+    }
+
+    // Second pass: Update managerId relationships
+    console.log('Setting up manager relationships...');
+    for (const emp of employees) {
+        if (!emp.managerId) continue; // CEO has no manager
+
+        const userId = userMap.get(emp.empId);
+        const managerId = emp.managerId === 'CEO'
+            ? userMap.get('EMP-CEO')
+            : userMap.get(emp.managerId);
+
+        if (!userId || !managerId) {
+            console.warn(`Cannot set manager for ${emp.empId}: userId=${userId}, managerId=${managerId}`);
+            continue;
+        }
+
+        try {
+            await prisma.user.update({
+                where: { id: userId },
+                data: { managerId: managerId }
+            });
+            const managerName = emp.managerId === 'CEO'
+                ? 'CEO'
+                : employees.find(e => e.empId === emp.managerId)?.first || emp.managerId;
+            console.log(`  ✓ ${emp.first} reports to ${managerName}`);
+        } catch (e) {
+            console.error(`Error setting manager for ${emp.first}`, e);
         }
     }
 
@@ -375,33 +419,15 @@ async function main() {
     const morningShift = await prisma.shift.create({
         data: {
             name: "Morning Shift",
-            nameTh: "กะเช้า",
             startTime: "08:00",
-            endTime: "17:00",
-            breakStart: "12:00",
-            breakEnd: "13:00",
-            workDays: [1, 2, 3, 4, 5],
-            isDefault: true
+            endTime: "17:00"
         }
     });
 
-    const timeGroupA = await prisma.timeGroup.create({
-        data: {
-            name: "Group A",
-            nameTh: "กลุ่ม A",
-            description: "Standard Office Hours",
-            shiftId: morningShift.id
-        }
-    });
+
 
     // 9. Shifts & TimeGroups (Existing code...)
-    const userIds = mockUsers.map(u => u.id);
-    if (userIds.length > 0) {
-        await prisma.user.updateMany({
-            where: { id: { in: userIds } },
-            data: { timeGroupId: timeGroupA.id }
-        });
-    }
+
 
     // 10. Overtime Rules
     console.log('Creating Overtime Rules...');
@@ -516,7 +542,127 @@ async function main() {
     });
     console.log('✓ Created company info');
 
-    // 13. Duplicate removed
+    // 14. Create Sample Expenses with Line Items
+    console.log('Creating Sample Expenses...');
+    if (mockUsers.length > 0) {
+        // Sample expense 1: 7-11 receipt with multiple items
+        const expense1 = await prisma.expense.create({
+            data: {
+                userId: mockUsers[3].id, // Prasit
+                amount: 145.00,
+                date: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3),
+                category: 'FOOD',
+                description: 'ซื้อของที่ 7-11',
+                status: 'APPROVED',
+                approverId: mockUsers[2].id, // Malee
+                lineItems: {
+                    create: [
+                        {
+                            itemName: 'น้ำดื่ม',
+                            quantity: 2,
+                            unitPrice: 12.00,
+                            amount: 24.00,
+                            category: 'FOOD'
+                        },
+                        {
+                            itemName: 'ขนมปัง',
+                            quantity: 1,
+                            unitPrice: 25.00,
+                            amount: 25.00,
+                            category: 'FOOD'
+                        },
+                        {
+                            itemName: 'กาแฟ',
+                            quantity: 1,
+                            unitPrice: 35.00,
+                            amount: 35.00,
+                            category: 'FOOD'
+                        },
+                        {
+                            itemName: 'ขนม',
+                            quantity: 2,
+                            unitPrice: 20.50,
+                            amount: 41.00,
+                            category: 'FOOD'
+                        },
+                        {
+                            itemName: 'นม',
+                            quantity: 1,
+                            unitPrice: 20.00,
+                            amount: 20.00,
+                            category: 'FOOD'
+                        }
+                    ]
+                }
+            }
+        });
+        console.log(`✓ Created expense with ${expense1.id} with 5 line items`);
+
+        // Sample expense 2: Travel expense
+        const expense2 = await prisma.expense.create({
+            data: {
+                userId: mockUsers[5].id, // Somchai
+                amount: 150.00,
+                date: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2),
+                category: 'TRAVEL',
+                description: 'ค่าแท็กซี่',
+                status: 'PENDING',
+                lineItems: {
+                    create: [
+                        {
+                            itemName: 'ค่าแท็กซี่',
+                            quantity: 1,
+                            unitPrice: 150.00,
+                            amount: 150.00,
+                            category: 'TRAVEL'
+                        }
+                    ]
+                }
+            }
+        });
+        console.log(`✓ Created expense ${expense2.id} with 1 line item`);
+
+        // Sample expense 3: Office supplies
+        const expense3 = await prisma.expense.create({
+            data: {
+                userId: mockUsers[4].id, // Ratana
+                amount: 350.00,
+                date: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1),
+                category: 'OFFICE_SUPPLIES',
+                description: 'ซื้ออุปกรณ์สำนักงาน',
+                status: 'APPROVED',
+                approverId: mockUsers[2].id,
+                lineItems: {
+                    create: [
+                        {
+                            itemName: 'ปากกา',
+                            quantity: 5,
+                            unitPrice: 15.00,
+                            amount: 75.00,
+                            category: 'OFFICE_SUPPLIES'
+                        },
+                        {
+                            itemName: 'กระดาษ A4',
+                            quantity: 2,
+                            unitPrice: 120.00,
+                            amount: 240.00,
+                            category: 'OFFICE_SUPPLIES'
+                        },
+                        {
+                            itemName: 'คลิปหนีบกระดาษ',
+                            quantity: 1,
+                            unitPrice: 35.00,
+                            amount: 35.00,
+                            category: 'OFFICE_SUPPLIES'
+                        }
+                    ]
+                }
+            }
+        });
+        console.log(`✓ Created expense ${expense3.id} with 3 line items`);
+    }
+
+    // 15. Duplicate removed
 
 
     if (mockUsers.length > 0 && annualLeave && sickLeave) {
@@ -596,10 +742,7 @@ async function main() {
         });
     }
 
-    // 15. Create Appointments
 
-
-    // 16. Create Notifications
     console.log('Creating Notifications...');
     if (mockUsers.length > 0) {
         await prisma.notification.createMany({

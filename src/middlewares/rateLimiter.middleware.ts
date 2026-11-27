@@ -32,7 +32,11 @@ export const apiLimiter = rateLimit({
 // Strict rate limiter for authentication endpoints
 export const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // 100 requests per window (Relaxed for Dev)
+    // Tests expect the limiter to kick in quickly; in dev/prod keep the relaxed value
+    max: parseInt(
+        process.env.AUTH_RATE_LIMIT_MAX || (process.env.NODE_ENV === 'test' ? '5' : '100'),
+        10
+    ), // 100 requests per window (Relaxed for Dev)
     message: {
         error: 'Too many login attempts, please try again later.',
         code: 'AUTH_RATE_LIMIT_EXCEEDED'

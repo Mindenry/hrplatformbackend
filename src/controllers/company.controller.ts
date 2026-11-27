@@ -6,6 +6,11 @@ import logger from '../utils/logger';
 export interface CompanyConfigResponse {
   id: number;
   name: string;
+  taxIdNumber?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  logoUrl?: string | null;
+  setupCompletedAt?: string | null;
   location?: {
     lat: number;
     lng: number;
@@ -35,6 +40,11 @@ export const getCompanyConfig = async (req: Request, res: Response) => {
     const config: CompanyConfigResponse = {
       id: company?.id || 0,
       name: company?.companyName || '',
+      taxIdNumber: company?.taxIdNumber ?? null,
+      phone: company?.phone ?? null,
+      address: company?.address ?? null,
+      logoUrl: company?.logoUrl ?? null,
+      setupCompletedAt: company?.setupCompletedAt ? company.setupCompletedAt.toISOString() : null,
       location: location ? {
         lat: location.lat,
         lng: location.lng,
@@ -68,6 +78,9 @@ export const updateCompanyConfig = async (req: AuthRequest, res: Response) => {
   try {
     const {
       name,
+      taxIdNumber,
+      phone,
+      address,
       location,
       workingHours,
       timezone,
@@ -83,6 +96,9 @@ export const updateCompanyConfig = async (req: AuthRequest, res: Response) => {
         where: { id: company.id },
         data: {
           companyName: name || company.companyName,
+          taxIdNumber: taxIdNumber !== undefined ? taxIdNumber : company.taxIdNumber,
+          phone: phone !== undefined ? phone : company.phone,
+          address: address !== undefined ? address : company.address,
           workStartTime: workingHours?.start,
           workEndTime: workingHours?.end,
           timezone: timezone,
@@ -93,6 +109,9 @@ export const updateCompanyConfig = async (req: AuthRequest, res: Response) => {
       company = await prisma.company.create({
         data: {
           companyName: name || 'Company',
+          taxIdNumber: taxIdNumber || null,
+          phone: phone || null,
+          address: address || null,
           workStartTime: workingHours?.start || '09:00',
           workEndTime: workingHours?.end || '18:00',
           timezone: timezone || 'Asia/Bangkok',
@@ -153,6 +172,11 @@ export const updateCompanyConfig = async (req: AuthRequest, res: Response) => {
     const config: CompanyConfigResponse = {
       id: company.id,
       name: company.companyName,
+      taxIdNumber: company.taxIdNumber ?? null,
+      phone: company.phone ?? null,
+      address: company.address ?? null,
+      logoUrl: company.logoUrl ?? null,
+      setupCompletedAt: company.setupCompletedAt ? company.setupCompletedAt.toISOString() : null,
       location: updatedLocation ? {
         lat: updatedLocation.lat,
         lng: updatedLocation.lng,

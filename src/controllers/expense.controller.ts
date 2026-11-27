@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { PrismaClient, ExpenseStatus } from '@prisma/client';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { checkExpenseFraud } from '../services/fraudDetection.service';
+import { canAct, decide, startApproval } from '../services/approval.service';
 
 const prisma = new PrismaClient();
 
@@ -82,6 +83,9 @@ export const createExpense = async (req: AuthRequest, res: Response) => {
                 department: true
             }
         });
+
+        // เริ่ม multi-step workflow (ถ้าบริษัทตั้ง chain ไว้)
+        await startApproval('EXPENSE', expense.id, userId, expenseAmount);
 
         res.status(201).json({
             ...expense,
@@ -192,6 +196,27 @@ export const updateExpenseStatus = async (req: AuthRequest, res: Response) => {
 
         if (!['APPROVED', 'REJECTED', 'PAID'].includes(status)) {
             return res.status(400).json({ message: 'Invalid status' });
+        }
+
+        // ถ้ามี workflow หลายขั้น ให้เดินผ่าน engine ก่อน (ขั้นสุดท้ายจะอัปเดต entity ให้เอง)
+        if (status === 'APPROVED' || status === 'REJECTED') {
+            const instance = await prisma.approvalInstance.findUnique({
+                where: { entityType_entityId: { entityType: 'EXPENSE', entityId: parseInt(id) } },
+            });
+
+            if (instance && instance.status === 'PENDING') {
+                const allowed = await canAct(instance, { id: req.user!.id, role: req.user!.role });
+                if (!allowed) {
+                    return res.status(403).json({ message: 'You are not the approver for this step', code: 'FORBIDDEN' });
+                }
+
+                const result = await decide(instance.id, { id: req.user!.id, role: req.user!.role }, status, rejectionReason);
+                return res.json({ success: true, status: result.status, step: result.currentStep, finalized: result.finalized });
+            }
+
+            if (instance) {
+                return res.status(409).json({ message: 'This request was already finalized', code: 'ALREADY_FINALIZED' });
+            }
         }
 
         const updateData: any = {

@@ -7,8 +7,12 @@ import path from 'path';
 import logger from './utils/logger';
 import { apiLimiter } from './middlewares/rateLimiter.middleware';
 import { monitoringService } from './utils/monitoring';
+import { auditMutations } from './lib/audit';
 
 const app = express();
+
+// อยู่หลัง nginx/reverse proxy — ให้ req.protocol/req.ip อ่านค่าจริงจาก X-Forwarded-*
+app.set('trust proxy', 1);
 
 // Request timeout configuration (30 seconds)
 const REQUEST_TIMEOUT = parseInt(process.env.REQUEST_TIMEOUT || '30000', 10);
@@ -74,6 +78,9 @@ app.use('/api', (req, res, next) => {
     });
     next();
 });
+
+// Audit log for every successful write request
+app.use('/api', auditMutations);
 
 // Static files (uploads)
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));

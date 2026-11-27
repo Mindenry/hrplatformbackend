@@ -404,18 +404,21 @@ export const createPayrollRecord = async (req: AuthRequest, res: Response) => {
                 }
             });
         } else {
-            // Create new record
+            // Create new record (legacy manual entry — ปกติใช้ POST /api/payroll/generate)
+            const periodMatch = /^(\d{4})-(\d{1,2})$/.exec(String(period || ''));
             data = await prisma.payrollRecord.create({
                 data: {
                     userId: Number(userId),
                     period,
+                    month: periodMatch ? Number(periodMatch[2]) : new Date().getMonth() + 1,
+                    year: periodMatch ? Number(periodMatch[1]) : new Date().getFullYear(),
                     baseSalary: finalBaseSalary,
                     allowances: finalAllowances,
                     deductions: finalDeductions,
                     overtime: finalOvertime,
                     bonus: finalBonus,
                     netSalary: calculatedNetSalary,
-                    status: status || 'Draft'
+                    status: status || 'DRAFT'
                 }
             });
         }
@@ -668,12 +671,20 @@ export const getShifts = async (req: Request, res: Response) => {
 
 export const createShift = async (req: AuthRequest, res: Response) => {
     try {
-        const { name, nameTh, startTime, endTime, breakStart, breakEnd, workDays, isDefault } = req.body;
+        const { name, startTime, endTime } = req.body;
+
+        if (!name || !startTime || !endTime) {
+            return res.status(400).json({
+                message: 'name, startTime and endTime are required',
+                code: 'VALIDATION_ERROR'
+            });
+        }
+
         const data = await prisma.shift.create({
             data: {
-                name,
-                startTime,
-                endTime
+                name: String(name).trim(),
+                startTime: String(startTime),
+                endTime: String(endTime)
             }
         });
         res.status(201).json(data);
@@ -738,23 +749,87 @@ export const deleteShift = async (req: AuthRequest, res: Response) => {
 
 // ==================== TIME GROUPS ====================
 export const getTimeGroups = async (req: Request, res: Response) => {
-    // Schema mismatch: TimeGroup model does not exist
-    res.status(501).json({ error: 'Not implemented' });
+    try {
+        const data = await prisma.timeGroup.findMany({
+            include: { shift: true },
+            orderBy: { id: 'asc' },
+        });
+        res.json(data);
+    } catch (error: any) {
+        logger.error('Get time groups error:', { error: error.message });
+        res.status(500).json({ message: 'Error fetching time groups', code: 'SERVER_ERROR' });
+    }
 };
 
 export const createTimeGroup = async (req: AuthRequest, res: Response) => {
-    res.status(501).json({ error: 'Not implemented' });
+    try {
+        const { name, nameTh, description, shiftId } = req.body;
+
+        if (!name) {
+            return res.status(400).json({ message: 'name is required', code: 'VALIDATION_ERROR' });
+        }
+
+        const data = await prisma.timeGroup.create({
+            data: {
+                name: String(name).trim(),
+                nameTh: nameTh ? String(nameTh) : undefined,
+                description: description ? String(description) : undefined,
+                shiftId: shiftId ? Number(shiftId) : undefined,
+            },
+        });
+        res.status(201).json(data);
+    } catch (error: any) {
+        logger.error('Create time group error:', { error: error.message });
+        res.status(500).json({ message: 'Error creating time group', code: 'SERVER_ERROR' });
+    }
 };
 
 export const updateTimeGroup = async (req: AuthRequest, res: Response) => {
-    res.status(501).json({ error: 'Not implemented' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) {
+        return res.status(400).json({ message: 'Invalid time group id', code: 'VALIDATION_ERROR' });
+    }
+
+    try {
+        const data: Record<string, unknown> = {};
+        if (req.body.name !== undefined) data.name = String(req.body.name);
+        if (req.body.nameTh !== undefined) data.nameTh = req.body.nameTh ? String(req.body.nameTh) : null;
+        if (req.body.description !== undefined) data.description = req.body.description ? String(req.body.description) : null;
+        if (req.body.shiftId !== undefined) data.shiftId = req.body.shiftId ? Number(req.body.shiftId) : null;
+
+        const updated = await prisma.timeGroup.update({ where: { id }, data });
+        res.json(updated);
+    } catch (error: any) {
+        if (error.code === 'P2025') {
+            return res.status(404).json({ message: 'Time group not found', code: 'NOT_FOUND' });
+        }
+        logger.error('Update time group error:', { error: error.message, id });
+        res.status(500).json({ message: 'Error updating time group', code: 'SERVER_ERROR' });
+    }
 };
 
 
 
 
 export const deleteTimeGroup = async (req: AuthRequest, res: Response) => {
-    res.status(501).json({ error: 'Not implemented' });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) {
+        return res.status(400).json({ message: 'Invalid time group id', code: 'VALIDATION_ERROR' });
+    }
+
+    try {
+        await prisma.timeGroup.delete({ where: { id } });
+        res.json({ success: true });
+    } catch (error: any) {
+        if (error.code === 'P2025') {
+            return res.status(404).json({ message: 'Time group not found', code: 'NOT_FOUND' });
+        }
+        if (error.code === 'P2003') {
+            return res.status(409).json({ message: 'Time group is in use', code: 'IN_USE' });
+        }
+        logger.error('Delete time group error:', { error: error.message, id });
+        res.status(500).json({ message: 'Error deleting time group', code: 'SERVER_ERROR' });
+    }
 };
 
 

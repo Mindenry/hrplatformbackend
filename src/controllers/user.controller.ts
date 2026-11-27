@@ -25,6 +25,14 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
                 startDate: true,
                 profileImage: true,
                 baseSalary: true,
+                citizenId: true,
+                taxSpouse: true,
+                taxChildren: true,
+                taxParents: true,
+                lifeInsurance: true,
+                healthInsurance: true,
+                mortgageInterest: true,
+                taxDeductionsYearly: true,
                 createdAt: true,
             }
         });
@@ -176,6 +184,16 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
             if (role !== undefined) updateData.role = role;
             if (startDate !== undefined) updateData.startDate = new Date(startDate);
             if (baseSalary !== undefined) updateData.baseSalary = Number(baseSalary);
+
+            // ข้อมูลภาษี (ภ.ง.ด.1)
+            if (req.body.citizenId !== undefined) updateData.citizenId = req.body.citizenId || null;
+            if (req.body.taxSpouse !== undefined) updateData.taxSpouse = Boolean(req.body.taxSpouse);
+            if (req.body.taxChildren !== undefined) updateData.taxChildren = Number(req.body.taxChildren) || 0;
+            if (req.body.taxParents !== undefined) updateData.taxParents = Math.min(Number(req.body.taxParents) || 0, 4);
+            if (req.body.lifeInsurance !== undefined) updateData.lifeInsurance = Number(req.body.lifeInsurance) || 0;
+            if (req.body.healthInsurance !== undefined) updateData.healthInsurance = Number(req.body.healthInsurance) || 0;
+            if (req.body.mortgageInterest !== undefined) updateData.mortgageInterest = Number(req.body.mortgageInterest) || 0;
+            if (req.body.taxDeductionsYearly !== undefined) updateData.taxDeductionsYearly = Number(req.body.taxDeductionsYearly) || 0;
         }
 
         const user = await prisma.user.update({

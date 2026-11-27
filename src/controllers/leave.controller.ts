@@ -2,11 +2,43 @@ import { Response } from 'express';
 import prisma from '../utils/prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import logger from '../utils/logger';
+import { canAct, decide, startApproval } from '../services/approval.service';
 
 // Employee: Submit Leave
 export const submitLeave = async (req: AuthRequest, res: Response) => {
     const userId = req.user.id;
     const { type, typeTh, startDate, endDate, days, reason } = req.body;
+
+    if (!type || !startDate || !endDate) {
+        return res.status(400).json({
+            message: 'type, startDate and endDate are required',
+            code: 'VALIDATION_ERROR'
+        });
+    }
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        return res.status(400).json({
+            message: 'startDate and endDate must be valid dates',
+            code: 'VALIDATION_ERROR'
+        });
+    }
+
+    if (end < start) {
+        return res.status(400).json({
+            message: 'endDate must be after startDate',
+            code: 'VALIDATION_ERROR'
+        });
+    }
+
+    // Mobile ไม่ได้ส่ง days มา (และบาง client ส่งมาเป็น string) จึงคำนวณจากช่วงวันที่ให้เอง
+    const oneDay = 24 * 60 * 60 * 1000;
+    const computedDays = Math.floor((Date.UTC(end.getFullYear(), end.getMonth(), end.getDate())
+        - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / oneDay) + 1;
+    const requestedDays = Number(days);
+    const totalDays = Number.isFinite(requestedDays) && requestedDays > 0 ? requestedDays : computedDays;
 
     try {
         const leave = await prisma.leaveRequest.create({
@@ -14,9 +46,9 @@ export const submitLeave = async (req: AuthRequest, res: Response) => {
                 userId,
                 type,
                 typeTh,
-                startDate: new Date(startDate),
-                endDate: new Date(endDate),
-                days: Number(days),
+                startDate: start,
+                endDate: end,
+                days: totalDays,
                 reason,
                 status: 'PENDING'
             }
@@ -28,8 +60,13 @@ export const submitLeave = async (req: AuthRequest, res: Response) => {
         logger.info('Leave request submitted', {
             leaveId: leave.id,
             userId,
-            type: leave.type
+            type: leave.type,
+            days: leave.days
         });
+
+        // เริ่ม multi-step workflow (ถ้าบริษัทตั้ง chain ไว้)
+        await startApproval('LEAVE', leave.id, userId, 0);
+
         res.json(leave);
     } catch (error: any) {
         logger.error('Submit leave error:', {
@@ -211,6 +248,7 @@ export const getAllLeaves = async (req: AuthRequest, res: Response) => {
 export const updateStatus = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     let { status } = req.body; // APPROVED or REJECTED
+    const comment: string | undefined = req.body?.reason;
 
     // Convert status to uppercase enum format if needed
     if (status) {
@@ -218,6 +256,27 @@ export const updateStatus = async (req: AuthRequest, res: Response) => {
     }
 
     try {
+        // มี workflow หลายขั้น → เดินผ่าน engine (ขั้นสุดท้ายจะอัปเดต entity ให้เอง)
+        if (status === 'APPROVED' || status === 'REJECTED') {
+            const instance = await prisma.approvalInstance.findUnique({
+                where: { entityType_entityId: { entityType: 'LEAVE', entityId: Number(id) } },
+            });
+
+            if (instance && instance.status === 'PENDING') {
+                const allowed = await canAct(instance, { id: req.user!.id, role: req.user!.role });
+                if (!allowed) {
+                    return res.status(403).json({ message: 'You are not the approver for this step', code: 'FORBIDDEN' });
+                }
+
+                const result = await decide(instance.id, { id: req.user!.id, role: req.user!.role }, status, comment);
+                return res.json({ success: true, status: result.status, step: result.currentStep, finalized: result.finalized });
+            }
+
+            if (instance) {
+                return res.status(409).json({ message: 'This request was already finalized', code: 'ALREADY_FINALIZED' });
+            }
+        }
+
         const updated = await prisma.leaveRequest.update({
             where: { id: Number(id) },
             data: {

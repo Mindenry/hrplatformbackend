@@ -6,6 +6,8 @@ import { authLimiter } from '../middlewares/rateLimiter.middleware';
 const router = Router();
 
 router.post('/login', authLimiter, authController.login);
+router.post('/refresh', authLimiter, authController.refresh);
+router.post('/logout', authenticate, authController.logout);
 router.post('/forgot-password', authLimiter, authController.requestPasswordReset);
 router.post('/reset-password', authLimiter, authController.resetPassword);
 router.get('/me', authenticate, authController.getMe);

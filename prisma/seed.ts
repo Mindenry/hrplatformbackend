@@ -335,9 +335,11 @@ async function main() {
             data: {
                 userId: user.id,
                 period: "2024-01",
+                month: 1,
+                year: 2024,
                 baseSalary: 25000 + Math.random() * 50000,
                 netSalary: 24000 + Math.random() * 45000,
-                status: "Paid"
+                status: "PAID"
             }
         });
 
@@ -537,7 +539,9 @@ async function main() {
             businessType: 'Technology',
             businessSize: 'Medium',
             taxPayerName: 'TakoHR Co., Ltd.',
-            taxIdNumber: '0123456789012'
+            taxIdNumber: '0123456789012',
+            // seed ถือว่าตั้งค่าครบแล้ว เพื่อไม่ให้เด้งเข้า setup wizard
+            setupCompletedAt: new Date()
         }
     });
     console.log('✓ Created company info');

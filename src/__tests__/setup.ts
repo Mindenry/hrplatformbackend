@@ -17,3 +17,9 @@ jest.mock('../utils/logger', () => ({
     debug: jest.fn(),
 }));
 
+// ปิด Prisma connection หลังจบ suite ไม่งั้น jest จะค้างและ force exit
+afterAll(async () => {
+    const { default: prisma } = await import('../utils/prisma');
+    await prisma.$disconnect();
+});
+

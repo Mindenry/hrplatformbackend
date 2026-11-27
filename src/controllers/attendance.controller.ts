@@ -368,3 +368,62 @@ export const getAllAttendance = async (req: AuthRequest, res: Response) => {
         });
     }
 };
+
+/**
+ * GET /api/attendance/export?month=&year=
+ * ไฟล์ CSV สำหรับส่งบัญชี/ตรวจสอบรายเดือน (BOM มาด้วย เปิด Excel ได้เลย)
+ */
+export const exportMonthlyCsv = async (req: AuthRequest, res: Response) => {
+    const year = Number(req.query.year ?? new Date().getFullYear());
+    const month = Number(req.query.month ?? new Date().getMonth() + 1);
+
+    if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+        return res.status(400).json({ message: 'month and year are required', code: 'VALIDATION_ERROR' });
+    }
+
+    try {
+        const start = new Date(Date.UTC(year, month - 1, 1));
+        const end = new Date(Date.UTC(year, month, 1));
+
+        const rows = await prisma.attendance.findMany({
+            where: { date: { gte: start, lt: end } },
+            include: {
+                user: { select: { employeeId: true, firstName: true, lastName: true, department: true } },
+            },
+            orderBy: [{ date: 'asc' }, { userId: 'asc' }],
+        });
+
+        const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+        const header = ['Employee ID', 'Name', 'Department', 'Date', 'Clock In', 'Clock Out', 'Work Hours', 'Status', 'Address'];
+        const lines = [header.map(escape).join(',')];
+
+        const time = (value: Date | null) =>
+            value ? value.toISOString().slice(11, 16) : '';
+
+        for (const row of rows) {
+            lines.push(
+                [
+                    row.user.employeeId,
+                    `${row.user.firstName} ${row.user.lastName}`.trim(),
+                    row.user.department ?? '',
+                    row.date.toISOString().slice(0, 10),
+                    time(row.clockIn),
+                    time(row.clockOut),
+                    row.workHours ?? '',
+                    row.status,
+                    row.address ?? '',
+                ]
+                    .map(escape)
+                    .join(',')
+            );
+        }
+
+        const period = `${year}-${String(month).padStart(2, '0')}`;
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="attendance-${period}.csv"`);
+        res.send(`\ufeff${lines.join('\r\n')}`);
+    } catch (error: any) {
+        logger.error('Export attendance error:', { error: error.message, year, month });
+        res.status(500).json({ message: 'Error exporting attendance', code: 'SERVER_ERROR' });
+    }
+};

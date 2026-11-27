@@ -80,6 +80,16 @@ model User {
   address                String?
   expenses               Expense[]
   documentRequests       DocumentRequest[]
+  refreshTokens          RefreshToken[]
+  /// ค่าลดหย่อนส่วนตัวที่พนักงานแจ้งเพิ่ม (ประกันชีวิต/คู่สมรส ฯลฯ) ต่อปี
+  taxDeductionsYearly    Float                @default(0)
+  // ข้อมูลภาษีตามแบบ ภ.ง.ด.1
+  taxSpouse              Boolean              @default(false)
+  taxChildren            Int                  @default(0)
+  taxParents             Int                  @default(0)
+  lifeInsurance          Float                @default(0)
+  healthInsurance        Float                @default(0)
+  mortgageInterest       Float                @default(0)
 }
 
 model Department {
@@ -193,20 +203,60 @@ model Payroll {
 }
 
 model PayrollRecord {
-  id           Int       @id @default(autoincrement())
-  userId       Int
-  period       String
-  baseSalary   Float
-  allowances   Float     @default(0)
-  deductions   Float     @default(0)
-  overtime     Float     @default(0)
-  bonus        Float     @default(0)
-  netSalary    Float
-  status       String    @default("Paid")
-  calculatedAt DateTime  @default(now())
-  paidAt       DateTime?
-  createdAt    DateTime  @default(now())
-  user         User      @relation(fields: [userId], references: [id])
+  id                        Int       @id @default(autoincrement())
+  userId                    Int
+  period                    String
+  month                     Int
+  year                      Int
+  baseSalary                Float
+  allowances                Float     @default(0)
+  deductions                Float     @default(0)
+  overtime                  Float     @default(0)
+  overtimeHours             Float     @default(0)
+  bonus                     Float     @default(0)
+  unpaidLeaveDays           Float     @default(0)
+  absentDays                Float     @default(0)
+  unpaidLeaveDeduction      Float     @default(0)
+  lateMinutes               Int       @default(0)
+  lateDeduction             Float     @default(0)
+  grossSalary               Float     @default(0)
+  socialSecurity            Float     @default(0)
+  personalIncomeTax         Float     @default(0)
+  providentFund             Float     @default(0)
+  netSalary                 Float
+  status                    String    @default("DRAFT")
+  breakdown                 Json?
+  approvedById              Int?
+  approvedAt                DateTime?
+  paidAt                    DateTime?
+  calculatedAt              DateTime  @default(now())
+  createdAt                 DateTime  @default(now())
+  user                      User      @relation(fields: [userId], references: [id])
+
+  @@unique([userId, year, month])
+  @@index([year, month])
+}
+
+/// ค่าตั้งต้นสำหรับคำนวณเงินเดือน (แถวเดียวต่อบริษัท)
+model PayrollSettings {
+  id                       Int      @id @default(1)
+  socialSecurityRate       Float    @default(0.05)
+  socialSecurityMaxBase    Float    @default(15000)
+  socialSecurityMinBase    Float    @default(1650)
+  otRateWeekday            Float    @default(1.5)
+  otRateHoliday            Float    @default(3)
+  otRateRestDay            Float    @default(2)
+  /// กฎหมายไทยใช้ฐาน 30 วันต่อเดือนในการคิดค่าจ้างรายวัน
+  wageDaysPerMonth         Int      @default(30)
+  workingDaysPerMonth      Int      @default(22)
+  workingHoursPerDay       Float    @default(8)
+  lateGraceMinutes         Int      @default(0)
+  lateDeductionPerMinute   Float    @default(0)
+  personalAllowance        Float    @default(60000)
+  expenseAllowanceRate     Float    @default(0.5)
+  expenseAllowanceMax      Float    @default(100000)
+  providentFundRate        Float    @default(0)
+  updatedAt                DateTime @updatedAt
 }
 
 model Notification {
@@ -341,12 +391,111 @@ model Company {
   branch                        String?
   employerAccountSocialSecurity String?
   branchOrderSocialSecurity     String?
+  address                       String?
+  phone                         String?
+  logoUrl                       String?
+  setupCompletedAt              DateTime?
   createdAt                     DateTime @default(now())
   updatedAt                     DateTime @updatedAt
   faceVerificationEnabled       Boolean  @default(true)
   timezone                      String   @default("Asia/Bangkok")
   workEndTime                   String   @default("18:00")
   workStartTime                 String   @default("09:00")
+}
+
+/// วันหยุดบริษัท/นักขัตฤกษ์ ใช้คิด OT วันหยุดและนับวันลา
+model Holiday {
+  id          Int      @id @default(autoincrement())
+  date        DateTime @db.Date
+  name        String
+  nameTh      String?
+  isRecurring Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@unique([date])
+  @@index([date])
+}
+
+// ============================================
+// Approval workflow (หลายขั้น + delegate)
+// ============================================
+
+enum ApprovalEntityType {
+  LEAVE
+  OT
+  EXPENSE
+}
+
+/// ชุดขั้นตอนอนุมัติต่อประเภทคำขอ (เรียงตาม steps.order)
+model ApprovalChain {
+  id         Int                @id @default(autoincrement())
+  entityType ApprovalEntityType
+  name       String
+  minAmount  Float              @default(0)
+  isActive   Boolean            @default(true)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+  steps      ApprovalChainStep[]
+  instances  ApprovalInstance[]
+
+  @@index([entityType, isActive])
+}
+
+model ApprovalChainStep {
+  id           Int           @id @default(autoincrement())
+  chainId      Int
+  order        Int
+  approverType String        // ROLE | USER | MANAGER
+  role         String?       // HR_ADMIN | CEO | MANAGER
+  userId       Int?
+  chain        ApprovalChain @relation(fields: [chainId], references: [id], onDelete: Cascade)
+
+  @@unique([chainId, order])
+}
+
+/// ตัวคำขอที่กำลังเดินอยู่ใน workflow
+model ApprovalInstance {
+  id          Int                @id @default(autoincrement())
+  entityType  ApprovalEntityType
+  entityId    Int
+  requesterId Int
+  chainId     Int?
+  currentStep Int                @default(1)
+  status      String             @default("PENDING")
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  chain       ApprovalChain?     @relation(fields: [chainId], references: [id])
+  actions     ApprovalAction[]
+
+  @@unique([entityType, entityId])
+  @@index([status, entityType])
+}
+
+model ApprovalAction {
+  id         Int              @id @default(autoincrement())
+  instanceId Int
+  step       Int
+  actorId    Int
+  decision   String
+  comment    String?
+  createdAt  DateTime         @default(now())
+  instance   ApprovalInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@index([instanceId])
+}
+
+/// มอบอำนาจอนุมัติช่วงวันที่ (ผู้รับมอบเห็นคำขอแทนได้)
+model ApprovalDelegate {
+  id          Int      @id @default(autoincrement())
+  delegatorId Int
+  delegateId  Int
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([delegatorId, isActive])
+  @@index([delegateId, isActive])
 }
 
 model Appointment {
@@ -742,4 +891,43 @@ model TimeGroup {
   users       User[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+// ============================================
+// SaaS foundation: session + audit
+// ============================================
+
+/// Refresh token ??? rotate: ????????? hash ??????????????
+model RefreshToken {
+  id         String    @id @default(uuid())
+  userId     Int
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// ?????????????????????????????????? (??? ?????? ??????? ?????????)
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   Int?
+  actorRole String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([actorId])
+  @@index([entity, entityId])
+  @@index([createdAt])
 }

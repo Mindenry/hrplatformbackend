@@ -6,6 +6,13 @@ import prisma from '../utils/prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import logger from '../utils/logger';
 import { validateEmail, validatePassword, validateRequired } from '../utils/validation';
+import {
+    issueTokenPair,
+    rotateRefreshToken,
+    revokeRefreshToken,
+    revokeAllUserTokens,
+} from '../lib/tokens';
+import { recordAudit } from '../lib/audit';
 
 export const login = async (req: Request, res: Response) => {
     const { email, password } = req.body;
@@ -64,18 +71,34 @@ export const login = async (req: Request, res: Response) => {
             });
         }
 
-        const token = jwt.sign(
-            { id: user.id, email: user.email, role: user.role },
-            process.env.JWT_SECRET || 'secret',
-            { expiresIn: '30d' }
-        );
+        const pair = await issueTokenPair(user, {
+            ip: req.ip,
+            userAgent: req.get('user-agent') ?? undefined,
+        });
 
         // Return user info sans password
         const { password: _, ...userInfo } = user;
 
+        void recordAudit({
+            actorId: user.id,
+            actorRole: user.role,
+            action: 'auth.login',
+            entity: 'user',
+            entityId: String(user.id),
+            metadata: { platform: isMobileLogin ? 'mobile' : 'web' },
+            ip: req.ip,
+            userAgent: req.get('user-agent') ?? undefined,
+        });
+
         logger.info('User logged in successfully', { userId: user.id, email: user.email });
 
-        res.json({ token, user: userInfo });
+        res.json({
+            // คงชื่อ token เดิมไว้ให้ client ที่ยังไม่รองรับ refresh ใช้ได้
+            token: pair.accessToken,
+            refreshToken: pair.refreshToken,
+            expiresIn: pair.accessTokenExpiresIn,
+            user: userInfo,
+        });
     } catch (error: any) {
         logger.error('Login error:', {
             error: error.message,
@@ -653,5 +676,96 @@ export const resetPassword = async (req: Request, res: Response) => {
             message: 'Failed to reset password',
             code: 'SERVER_ERROR'
         });
+    }
+};
+
+// ============================================
+// Session management (refresh / logout)
+// ============================================
+
+const REFRESH_ERROR_STATUS: Record<string, number> = {
+    INVALID_REFRESH_TOKEN: 401,
+    REFRESH_TOKEN_REUSED: 401,
+    REFRESH_TOKEN_EXPIRED: 401,
+    USER_NOT_FOUND: 401,
+};
+
+export const refresh = async (req: Request, res: Response) => {
+    const { refreshToken } = req.body ?? {};
+
+    if (!refreshToken || typeof refreshToken !== 'string') {
+        return res.status(400).json({
+            message: 'refreshToken is required',
+            code: 'VALIDATION_ERROR',
+        });
+    }
+
+    try {
+        const { pair, userId } = await rotateRefreshToken(refreshToken, {
+            ip: req.ip,
+            userAgent: req.get('user-agent') ?? undefined,
+        });
+
+        const user = await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                id: true,
+                employeeId: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+                firstNameTh: true,
+                lastNameTh: true,
+                role: true,
+                department: true,
+                position: true,
+                profileImage: true,
+                phone: true,
+            },
+        });
+
+        res.json({
+            token: pair.accessToken,
+            refreshToken: pair.refreshToken,
+            expiresIn: pair.accessTokenExpiresIn,
+            user,
+        });
+    } catch (error: any) {
+        const status = REFRESH_ERROR_STATUS[error.code] ?? 401;
+        logger.warn('Refresh token failed', { code: error.code, ip: req.ip });
+        res.status(status).json({
+            message: status === 401 ? 'Session expired, please sign in again' : error.message,
+            code: error.code || 'REFRESH_FAILED',
+        });
+    }
+};
+
+export const logout = async (req: AuthRequest, res: Response) => {
+    const { refreshToken } = req.body ?? {};
+
+    try {
+        if (typeof refreshToken === 'string' && refreshToken.length > 0) {
+            await revokeRefreshToken(refreshToken);
+        } else if (req.user?.id) {
+            await revokeAllUserTokens(req.user.id);
+        }
+
+        if (req.user?.id) {
+            void recordAudit({
+                actorId: req.user.id,
+                actorRole: req.user.role,
+                action: 'auth.logout',
+                entity: 'user',
+                entityId: String(req.user.id),
+                ip: req.ip,
+                userAgent: req.get('user-agent') ?? undefined,
+            });
+        }
+
+        res.json({ success: true });
+    } catch (error: any) {
+        logger.error('Logout error:', { error: error.message, userId: req.user?.id });
+        // logout ???????????????????? client
+        res.json({ success: true });
     }
 };

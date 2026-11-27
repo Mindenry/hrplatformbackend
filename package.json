@@ -13,6 +13,8 @@
         "db:reset": "node scripts/reset-db.js",
         "db:reset:force": "prisma migrate reset --force && prisma migrate dev && prisma generate && npm run seed",
         "create-invitations": "ts-node create-invitations.ts",
+        "office:bangkok": "node scripts/set-office-location.js bangkok",
+        "office:emulator": "node scripts/set-office-location.js emulator",
         "cleanup-payroll": "ts-node scripts/cleanup-duplicate-payroll-records.ts",
         "backup:db": "bash scripts/backup-database.sh",
         "backup:files": "bash scripts/backup-files.sh",

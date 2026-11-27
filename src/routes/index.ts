@@ -8,6 +8,10 @@ import otRoutes from './ot.routes';
 import notificationRoutes from './notification.routes';
 import masterRoutes from './master.routes';
 import newsRoutes from './news.routes';
+import approvalRoutes from './approval.routes';
+import payrollRoutes from './payroll.routes';
+import setupRoutes from './setup.routes';
+import holidayRoutes from './holiday.routes';
 // import appointmentRoutes from './appointment.routes';
 // Organization routes removed - Organization chart system completely removed
 import companyRoutes from './company.routes';
@@ -34,6 +38,10 @@ router.use('/ot', otRoutes);
 // Payroll routes removed - Payroll system completely removed
 router.use('/notifications', notificationRoutes);
 router.use('/news', newsRoutes);
+router.use('/approvals', approvalRoutes);
+router.use('/payroll', payrollRoutes);
+router.use('/setup', setupRoutes);
+router.use('/holidays', holidayRoutes);
 // router.use('/appointments', appointmentRoutes);
 // Organization routes removed - Organization chart system completely removed
 router.use('/company', companyRoutes);
